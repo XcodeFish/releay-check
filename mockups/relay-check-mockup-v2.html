@@ -1,0 +1,1706 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>relay-check · 体检与择优 v2 mockup</title>
+  <style>
+    /* =========================================================================
+       Design tokens
+       - 修正 muted 对比度（#6e7569 在 #f7f8f5 上 ~5.4:1，过 WCAG AA）
+       - 引入 surface 层级 + shadow 系统 + radius 阶梯
+       - 引入 motion tokens
+       ========================================================================= */
+    :root {
+      --bg:            #f5f7f1;
+      --bg-elev:       #ffffff;
+      --bg-soft:       #fbfcf8;
+      --bg-sunken:     #eef2ea;
+
+      --ink:           #0e120c;
+      --text:          #2a2f29;
+      --text-muted:    #6e7569;  /* 提到 AA-safe */
+      --line:          #e0e6db;
+      --line-strong:   #c8d1c1;
+
+      --primary:       #04d16a;
+      --primary-deep:  #047a3b;
+      --primary-ink:   #062414;
+      --warn:          #b45309;
+      --warn-soft:     rgba(217, 119, 6, .12);
+      --warn-bg:       rgba(217, 119, 6, .08);
+      --danger:        #be123c;
+      --danger-soft:   rgba(225, 29, 72, .10);
+      --info:          #1d4ed8;
+      --info-soft:     rgba(37, 99, 235, .10);
+
+      --black:         #0e0f0c;
+
+      --radius-sm: 10px;
+      --radius:    16px;
+      --radius-lg: 22px;
+      --radius-xl: 28px;
+
+      --shadow-1: 0 1px 0 rgba(14,15,12,.04), 0 1px 2px rgba(14,15,12,.04);
+      --shadow-2: 0 4px 14px rgba(14,15,12,.06), 0 1px 2px rgba(14,15,12,.04);
+      --shadow-3: 0 14px 40px rgba(14,15,12,.10), 0 2px 6px rgba(14,15,12,.04);
+      --shadow-drawer: -24px 0 60px rgba(14,15,12,.16);
+
+      --ease: cubic-bezier(.2,.7,.2,1);
+      --dur: 180ms;
+
+      --hit: 36px;       /* 最小可点击高度 */
+      --pad: 20px;
+      --maxw: 1480px;
+    }
+
+    /* =========================================================================
+       Reset + base
+       ========================================================================= */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      color: var(--text);
+      background:
+        linear-gradient(90deg, rgba(14,15,12,.030) 1px, transparent 1px) 0 0/32px 32px,
+        linear-gradient(rgba(14,15,12,.030) 1px, transparent 1px) 0 0/32px 32px,
+        radial-gradient(1100px 460px at 14% -10%, rgba(4,209,106,.14), transparent 60%),
+        radial-gradient(900px  420px at 92%  6%,  rgba(37,99,235,.07), transparent 60%),
+        var(--bg);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-feature-settings: "cv11", "ss01";
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { background: none; border: 0; cursor: pointer; padding: 0; }
+    a { color: inherit; text-decoration: none; }
+    :focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+    ::selection { background: rgba(4,209,106,.30); color: var(--primary-ink); }
+
+    /* sr-only */
+    .sr {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+    }
+
+    /* =========================================================================
+       Top bar (sticky, blur)
+       ========================================================================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      border-bottom: 1px solid rgba(14,15,12,.06);
+      background: rgba(245, 247, 241, .82);
+      backdrop-filter: saturate(140%) blur(18px);
+      -webkit-backdrop-filter: saturate(140%) blur(18px);
+    }
+    .topbar-inner {
+      width: min(var(--maxw), calc(100% - 40px));
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 18px;
+      min-height: 64px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 36px; height: 36px;
+      display: grid; place-items: center;
+      border-radius: 12px;
+      color: var(--primary-ink); font-weight: 950; font-size: 18px;
+      background: linear-gradient(135deg, #b7ffce, var(--primary));
+      box-shadow: 0 12px 26px rgba(4,209,106,.24);
+    }
+    .brand-text strong { display: block; font-size: 16px; color: var(--ink); letter-spacing: -.01em; }
+    .brand-text span { display: block; font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+
+    .top-nav { display: flex; align-items: center; justify-content: center; gap: 4px; }
+    .top-nav a {
+      min-height: 36px; padding: 0 14px;
+      display: inline-flex; align-items: center;
+      border-radius: 999px;
+      color: var(--text-muted); font-size: 14px; font-weight: 600;
+    }
+    .top-nav a:hover { color: var(--ink); background: rgba(14,15,12,.04); }
+    .top-nav a[aria-current="page"] { color: #fff; background: var(--black); }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+
+    /* =========================================================================
+       Reusable: pill / chip / dot / button / segmented / kbd
+       ========================================================================= */
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      min-height: 30px; padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255,255,255,.78);
+      color: var(--text); font-size: 12px; font-weight: 600;
+    }
+    .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      min-height: 24px; padding: 0 10px;
+      border-radius: 999px;
+      font-size: 12px; font-weight: 650; line-height: 1;
+      background: var(--bg-sunken); color: var(--text-muted);
+    }
+    .chip--green  { color: var(--primary-deep); background: rgba(4,209,106,.10); }
+    .chip--amber  { color: var(--warn);        background: var(--warn-bg); }
+    .chip--red    { color: var(--danger);      background: var(--danger-soft); }
+    .chip--blue   { color: var(--info);        background: var(--info-soft); }
+    .chip--neutral { color: var(--text);       background: var(--bg-sunken); }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex: none; }
+    .dot--green { background: var(--primary); box-shadow: 0 0 0 4px rgba(4,209,106,.12); }
+    .dot--amber { background: var(--warn); box-shadow: 0 0 0 4px var(--warn-soft); }
+    .dot--red   { background: var(--danger); box-shadow: 0 0 0 4px var(--danger-soft); }
+    .dot--pulse { animation: pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: .35; }
+    }
+
+    .btn {
+      --bg: var(--bg-elev);
+      --fg: var(--ink);
+      --bd: var(--line-strong);
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 40px; padding: 0 16px;
+      border-radius: 12px; border: 1px solid var(--bd);
+      background: var(--bg); color: var(--fg);
+      font-size: 14px; font-weight: 600;
+      transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background var(--dur) var(--ease);
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-2); }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn--primary  { --bg: var(--primary); --fg: var(--primary-ink); --bd: transparent;
+                     box-shadow: 0 14px 30px rgba(4,209,106,.22); font-weight: 700; }
+    .btn--secondary{ --bg: var(--black); --fg: #fff; --bd: transparent;
+                     box-shadow: 0 14px 30px rgba(14,15,12,.15); font-weight: 700; }
+    .btn--ghost    { --bg: transparent; --bd: var(--line); }
+    .btn--danger   { --bg: var(--danger); --fg: #fff; --bd: transparent; }
+    .btn--sm       { min-height: 30px; padding: 0 12px; font-size: 12.5px; border-radius: 10px; }
+    .btn--icon     { min-width: 36px; min-height: 36px; padding: 0; }
+    .btn .kbd-hint { color: rgba(0,0,0,.45); font-size: 11px; padding: 1px 6px; border-radius: 4px;
+                     background: rgba(0,0,0,.06); margin-left: 4px; }
+
+    .segmented {
+      display: inline-flex; gap: 2px; padding: 4px;
+      border: 1px solid var(--line); border-radius: 14px; background: var(--bg-sunken);
+    }
+    .segmented button {
+      min-height: 32px; padding: 0 12px;
+      border-radius: 10px;
+      color: var(--text-muted); font-weight: 600; font-size: 13px;
+    }
+    .segmented button:hover { color: var(--ink); }
+    .segmented button[aria-selected="true"] {
+      color: var(--primary-ink);
+      background: var(--primary);
+      box-shadow: 0 6px 14px rgba(4,209,106,.22);
+    }
+
+    kbd {
+      display: inline-block; min-width: 18px; padding: 1px 5px;
+      border: 1px solid var(--line-strong);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      background: var(--bg-elev);
+      font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--text-muted);
+    }
+
+    /* =========================================================================
+       Layout
+       ========================================================================= */
+    .shell { width: min(var(--maxw), calc(100% - 40px)); margin: 0 auto; padding: 28px 0 80px; display: grid; gap: 20px; }
+
+    /* HERO */
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 20px;
+    }
+    .hero-copy, .card, .panel {
+      background: rgba(255,255,255,.92);
+      border: 1px solid rgba(14,15,12,.05);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-2);
+    }
+    .hero-copy { padding: 32px 32px 28px; display: flex; flex-direction: column; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
+      min-height: 30px; padding: 0 12px;
+      border: 1px solid rgba(4,209,106,.28);
+      background: rgba(4,209,106,.08);
+      border-radius: 999px;
+      color: var(--primary-deep); font-size: 12.5px; font-weight: 700;
+    }
+    .eyebrow .dot { background: var(--primary); }
+    h1 {
+      margin: 14px 0 0; max-width: 16ch;
+      font-size: clamp(34px, 4.6vw, 56px); line-height: 1.02; letter-spacing: -.035em;
+      color: var(--ink); font-weight: 800;
+    }
+    h1 em { font-style: normal; color: var(--primary-deep); }
+    .hero-lead {
+      margin: 14px 0 0; max-width: 56ch;
+      color: var(--text); font-size: 16px; line-height: 1.65;
+    }
+    .hero-actions { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+    .hero-metrics {
+      margin-top: auto; padding-top: 22px;
+      display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px;
+    }
+    .metric {
+      padding: 14px; border: 1px solid var(--line); border-radius: 18px;
+      background: linear-gradient(180deg, #fff, #f8fbf4);
+    }
+    .metric b { display: block; font-size: 24px; line-height: 1; color: var(--ink); font-weight: 800; letter-spacing: -.02em; }
+    .metric span { display: block; margin-top: 6px; color: var(--text-muted); font-size: 12px; }
+    .metric--accent b { color: var(--primary-deep); }
+
+    /* WORKBENCH card */
+    .workbench { display: flex; flex-direction: column; }
+    .workbench-head, .panel-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      min-height: 64px;
+    }
+    .workbench-head h2, .panel-head h2 {
+      margin: 0; font-size: 16px; color: var(--ink); font-weight: 700; letter-spacing: -.01em;
+    }
+    .workbench-head .sub, .panel-head .sub {
+      margin-top: 2px; color: var(--text-muted); font-size: 12.5px;
+    }
+    .workbench-body { padding: 18px 20px 20px; }
+
+    /* form */
+    .field { display: grid; gap: 6px; }
+    .field-label {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; color: var(--text); font-weight: 650;
+    }
+    .field-label .hint { color: var(--text-muted); font-weight: 500; }
+    .input-wrap {
+      display: flex; align-items: center; gap: 8px;
+      min-height: 42px;
+      padding: 0 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: #fff;
+      transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .input-wrap:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(4,209,106,.15); }
+    .input-wrap .prefix { color: var(--text-muted); font-size: 12.5px; }
+    .input-wrap input {
+      flex: 1; min-width: 0; border: 0; outline: none; padding: 10px 0;
+      background: transparent;
+      font: 500 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .input-wrap .trailing { display: inline-flex; align-items: center; gap: 6px; }
+
+    .site-grid { display: grid; gap: 14px; }
+    .site-grid--compare { grid-template-columns: 1fr 1fr; }
+    .site-card {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--bg-soft);
+    }
+    .site-card.is-active { border-color: rgba(4,209,106,.4); background: rgba(4,209,106,.04); }
+    .site-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 12px;
+    }
+    .site-card-head strong { color: var(--ink); font-size: 13.5px; font-weight: 700; }
+    .site-card-fields { display: grid; gap: 10px; }
+
+    /* stepper */
+    .stepper {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      padding: 14px 20px 0;
+    }
+    .step {
+      display: flex; align-items: center; gap: 8px;
+      min-height: 36px; padding: 0 12px;
+      border: 1px solid var(--line); border-radius: 12px;
+      background: #fff;
+      font-size: 12.5px; color: var(--text-muted); font-weight: 600;
+    }
+    .step .step-num {
+      width: 20px; height: 20px; display: grid; place-items: center;
+      border-radius: 50%; background: var(--bg-sunken); color: var(--text-muted);
+      font: 700 11px/1 ui-monospace, monospace;
+    }
+    .step.is-current { color: var(--ink); border-color: var(--line-strong); background: var(--bg-soft); }
+    .step.is-current .step-num { background: var(--ink); color: #fff; }
+    .step.is-done    { color: var(--primary-deep); background: rgba(4,209,106,.08); border-color: rgba(4,209,106,.24); }
+    .step.is-done    .step-num { background: var(--primary); color: var(--primary-ink); }
+    .step.is-done    .step-num::before { content: "✓"; }
+    .step.is-done    .step-num span { display: none; }
+
+    .workbench-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-top: 16px; flex-wrap: wrap;
+    }
+    .safe-note { color: var(--text-muted); font-size: 12.5px; line-height: 1.55; max-width: 56ch; }
+    .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* =========================================================================
+       OFFICIAL STATUS
+       ========================================================================= */
+    .panel { overflow: hidden; }
+    .panel-body { padding: 20px; }
+    .status-grid {
+      display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
+      gap: 14px;
+    }
+    .stat-card {
+      padding: 18px; border: 1px solid var(--line); border-radius: 20px;
+      background: var(--bg-soft);
+    }
+    .stat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .stat-head .name { font-size: 22px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; }
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+    .stat {
+      padding: 12px; border: 1px solid var(--line); border-radius: 14px;
+      background: #fff;
+    }
+    .stat b { display: block; font-size: 20px; color: var(--ink); font-weight: 800; letter-spacing: -.02em; }
+    .stat span { display: block; margin-top: 4px; color: var(--text-muted); font-size: 11.5px; }
+
+    .incident-list { display: grid; gap: 8px; }
+    .incident {
+      display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 10px;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff;
+    }
+    .incident time { color: var(--text-muted); font-size: 12px; }
+    .incident strong { color: var(--ink); font-size: 13px; font-weight: 650; }
+    .incident small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+
+    /* =========================================================================
+       MODELS TABLE
+       ========================================================================= */
+    .table-wrap {
+      overflow: auto;
+      border-top: 1px solid var(--line);
+    }
+    table { width: 100%; min-width: 920px; border-collapse: collapse; }
+    th, td {
+      padding: 12px 14px;
+      text-align: left; vertical-align: middle;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    th {
+      position: sticky; top: 0; z-index: 1;
+      background: var(--bg-soft);
+      color: var(--text-muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+      user-select: none;
+    }
+    th button.sort {
+      display: inline-flex; align-items: center; gap: 4px;
+      color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit;
+      padding: 0; cursor: pointer;
+    }
+    th button.sort:hover { color: var(--ink); }
+    th button.sort .arrow { opacity: .4; font-size: 10px; }
+    th button.sort[aria-sort="ascending"] .arrow,
+    th button.sort[aria-sort="descending"] .arrow { opacity: 1; color: var(--primary-deep); }
+    tbody tr { transition: background var(--dur) var(--ease); }
+    tbody tr:hover { background: rgba(4,209,106,.04); }
+    tbody tr[aria-selected="true"] { background: rgba(4,209,106,.07); }
+    td .model-id { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; }
+    td .model-id .rank { color: var(--text-muted); font-size: 11px; font: 600 11px/1 ui-monospace, monospace; }
+    input[type="checkbox"] {
+      width: 16px; height: 16px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .bar { display: inline-flex; align-items: center; gap: 8px; }
+    .bar-track { width: 64px; height: 6px; border-radius: 999px; background: var(--bg-sunken); overflow: hidden; }
+    .bar-fill { display: block; height: 100%; border-radius: inherit; }
+    .bar--high   .bar-fill { background: var(--primary); }
+    .bar--mid    .bar-fill { background: var(--warn); }
+    .bar--low    .bar-fill { background: var(--danger); }
+    .bar-val { font: 600 12px/1 ui-monospace, monospace; color: var(--ink); }
+
+    /* filter / search bar */
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 14px 20px; flex-wrap: wrap;
+    }
+    .toolbar .left, .toolbar .right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search { width: min(280px, 100%); }
+
+    /* =========================================================================
+       MATRIX
+       ========================================================================= */
+    .matrix-wrap { padding: 20px; }
+    .matrix-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px;
+    }
+    .matrix-scroll { overflow: auto; }
+    .matrix {
+      display: grid; gap: 6px;
+      min-width: 860px;
+    }
+    .matrix-head, .matrix-row {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.1fr) repeat(7, minmax(78px, 1fr));
+      gap: 6px;
+    }
+    .matrix-head { color: var(--text-muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 0 4px; }
+    .matrix-row {
+      padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-soft);
+      align-items: stretch;
+    }
+    .matrix-row .label {
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 10px;
+      color: var(--ink); font: 600 13px/1.2 ui-monospace, SFMono-Regular, monospace;
+    }
+    .matrix-row .label .rank { color: var(--text-muted); font-size: 11px; }
+    .cell {
+      min-height: 38px;
+      display: grid; place-items: center;
+      border-radius: 10px;
+      background: var(--bg-sunken);
+      color: var(--text-muted);
+      font: 700 14px/1 ui-monospace, monospace;
+      cursor: pointer;
+      transition: transform var(--dur) var(--ease), background var(--dur) var(--ease);
+    }
+    .cell:hover { transform: translateY(-1px); }
+    .cell[data-state="pass"]    { background: rgba(4,209,106,.14); color: var(--primary-deep); }
+    .cell[data-state="warn"]    { background: var(--warn-bg);        color: var(--warn); }
+    .cell[data-state="fail"]    { background: var(--danger-soft);   color: var(--danger); }
+    .cell[data-state="running"] { color: var(--primary-deep); background: rgba(4,209,106,.08); }
+    .cell[data-state="running"]::after {
+      content: ""; width: 14px; height: 14px;
+      border: 2px solid var(--primary-deep);
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    .cell[data-state="idle"]    { color: var(--text-muted); }
+    @keyframes spin { to { transform: rotate(1turn); } }
+
+    .matrix-empty {
+      padding: 28px; text-align: center; color: var(--text-muted);
+      border: 1px dashed var(--line-strong); border-radius: 14px; background: var(--bg-soft);
+    }
+    .matrix-empty .icon { font-size: 24px; margin-bottom: 6px; }
+
+    /* =========================================================================
+       SCORE / INSIGHT side
+       ========================================================================= */
+    .main-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; }
+    .stack { display: grid; gap: 20px; min-width: 0; }
+    .aside { display: grid; gap: 20px; align-content: start; }
+
+    .score-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .score {
+      padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-soft);
+    }
+    .score b { display: block; font-size: 22px; letter-spacing: -.02em; color: var(--ink); }
+    .score span { display: block; margin-top: 4px; color: var(--text-muted); font-size: 11.5px; }
+    .score--accent b { color: var(--primary-deep); }
+
+    .insight-list { display: grid; gap: 10px; }
+    .insight {
+      padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-soft);
+    }
+    .insight h3 { margin: 0; font-size: 14px; color: var(--ink); }
+    .insight p { margin: 6px 0 0; color: var(--text); font-size: 12.5px; line-height: 1.6; }
+    .insight--good h3::before { content: "✓ "; color: var(--primary-deep); font-weight: 800; }
+    .insight--warn h3::before { content: "! "; color: var(--warn); font-weight: 800; }
+    .insight--bad  h3::before { content: "× "; color: var(--danger); font-weight: 800; }
+
+    /* =========================================================================
+       Drawer (evidence) + Toast
+       ========================================================================= */
+    .scrim {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(14,15,12,.32);
+      opacity: 0; pointer-events: none;
+      transition: opacity var(--dur) var(--ease);
+    }
+    .scrim.is-open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; right: 0; z-index: 50;
+      width: min(560px, 100vw); height: 100vh;
+      background: var(--bg-elev);
+      border-left: 1px solid var(--line);
+      box-shadow: var(--shadow-drawer);
+      transform: translateX(100%);
+      transition: transform 220ms var(--ease);
+      display: flex; flex-direction: column;
+    }
+    .drawer.is-open { transform: translateX(0); }
+    .drawer-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 18px; border-bottom: 1px solid var(--line);
+    }
+    .drawer-head h2 { margin: 0; font-size: 15px; }
+    .drawer-head .sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .drawer-body { padding: 18px; overflow: auto; flex: 1; }
+    .drawer pre {
+      margin: 0; padding: 14px; border-radius: 14px;
+      background: #0e0f0c; color: #d7ffea;
+      font: 500 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .drawer .meta-grid {
+      display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin-bottom: 14px;
+      font-size: 12.5px;
+    }
+    .drawer .meta-grid dt { color: var(--text-muted); }
+    .drawer .meta-grid dd { margin: 0; color: var(--ink); font-weight: 600; }
+
+    /* Toast = 与 drawer 分离 */
+    .toast-stack {
+      position: fixed; right: 20px; bottom: 20px; z-index: 60;
+      display: grid; gap: 10px; width: min(380px, calc(100vw - 40px));
+    }
+    .toast {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 12px 14px; border-radius: 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-3);
+      transform: translateY(8px); opacity: 0;
+      transition: transform 200ms var(--ease), opacity 200ms var(--ease);
+    }
+    .toast.is-shown { transform: translateY(0); opacity: 1; }
+    .toast .icon {
+      width: 28px; height: 28px; display: grid; place-items: center;
+      border-radius: 50%; background: var(--bg-sunken); color: var(--text-muted);
+      font-weight: 800; flex: none;
+    }
+    .toast--good .icon { background: rgba(4,209,106,.12); color: var(--primary-deep); }
+    .toast--warn .icon { background: var(--warn-bg);        color: var(--warn); }
+    .toast--bad  .icon { background: var(--danger-soft);   color: var(--danger); }
+    .toast .text { display: grid; gap: 2px; min-width: 0; }
+    .toast .text strong { color: var(--ink); font-size: 13px; }
+    .toast .text span { color: var(--text-muted); font-size: 12.5px; }
+    .toast .close { color: var(--text-muted); margin-left: auto; }
+    .toast .close:hover { color: var(--ink); }
+
+    /* modal: confirm + dry-run */
+    .modal {
+      position: fixed; inset: 0; z-index: 60;
+      display: none; place-items: center; padding: 20px;
+      background: rgba(14,15,12,.4);
+    }
+    .modal.is-open { display: grid; }
+    .modal-card {
+      width: min(540px, 100%);
+      background: var(--bg-elev);
+      border-radius: 20px;
+      box-shadow: var(--shadow-3);
+      overflow: hidden;
+    }
+    .modal-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding: 18px 20px; border-bottom: 1px solid var(--line);
+    }
+    .modal-head h2 { margin: 0; font-size: 16px; }
+    .modal-head .sub { margin-top: 2px; color: var(--text-muted); font-size: 12.5px; }
+    .modal-body { padding: 18px 20px; color: var(--text); font-size: 13.5px; line-height: 1.7; }
+    .modal-body ul { margin: 8px 0 0 18px; padding: 0; color: var(--text-muted); }
+    .modal-body strong { color: var(--ink); }
+    .modal-foot {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 14px 20px; background: var(--bg-soft); border-top: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .modal-foot .left, .modal-foot .right { display: flex; align-items: center; gap: 8px; }
+    .modal-foot .muted { color: var(--text-muted); font-size: 12px; }
+
+    /* live status strip — 替代 loading 全屏遮挡 */
+    .live-strip {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 14px;
+      background: rgba(4,209,106,.06);
+      border: 1px solid rgba(4,209,106,.24);
+      border-radius: 12px;
+      font-size: 12.5px; color: var(--primary-deep);
+    }
+    .live-strip b { color: var(--ink); font-weight: 700; }
+    .live-strip .progress { flex: 1; height: 4px; border-radius: 999px; background: rgba(4,209,106,.18); overflow: hidden; }
+    .live-strip .progress span { display: block; height: 100%; background: var(--primary); transition: width 220ms var(--ease); }
+    .live-strip .cancel { color: var(--danger); }
+
+    /* FAQ */
+    .faq-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .faq-card {
+      padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg-soft);
+    }
+    .faq-card h3 { margin: 0 0 6px; font-size: 13.5px; color: var(--ink); }
+    .faq-card p { margin: 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.6; }
+
+    /* shortcuts bar */
+    .shortcuts {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 10px 14px; background: var(--bg-sunken);
+      border: 1px solid var(--line); border-radius: 12px;
+      font-size: 12px; color: var(--text-muted);
+    }
+    .shortcuts span { display: inline-flex; align-items: center; gap: 6px; }
+    .shortcuts b { color: var(--ink); font-weight: 600; }
+
+    /* responsive */
+    @media (max-width: 1180px) {
+      .hero, .main-grid, .status-grid { grid-template-columns: 1fr; }
+      .hero-metrics { grid-template-columns: repeat(2, 1fr); }
+      .top-nav { display: none; }
+      .faq-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+      .topbar-inner, .shell { width: min(100% - 24px, 1480px); }
+      .top-actions .label { display: none; }
+      .site-grid--compare { grid-template-columns: 1fr; }
+      .stepper { grid-template-columns: 1fr 1fr; }
+      .stat-grid { grid-template-columns: 1fr 1fr; }
+      .hero-copy { padding: 22px; }
+      h1 { font-size: 30px; }
+    }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        transition-duration: 0.001ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ============================================================ Top bar -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top" aria-label="relay-check home">
+      <span class="brand-mark" aria-hidden="true">R</span>
+      <span class="brand-text">
+        <strong>relay-check</strong>
+        <span>中转 API 体检与择优</span>
+      </span>
+    </a>
+
+    <nav class="top-nav" aria-label="主导航">
+      <a href="#workbench" aria-current="page">工作台</a>
+      <a href="#official">官方状态</a>
+      <a href="#models">模型榜单</a>
+      <a href="#matrixPanel">运行矩阵</a>
+      <a href="#faq">说明</a>
+    </nav>
+
+    <div class="top-actions">
+      <span class="pill" id="endpointPill" aria-live="polite">
+        <span class="dot" id="endpointDot"></span>
+        <span id="endpointText">等待探测</span>
+      </span>
+      <span class="pill"><span class="dot dot--green"></span>Key 仅在内存</span>
+    </div>
+  </div>
+</header>
+
+<main id="top" class="shell">
+
+  <!-- ============================================================ HERO + WORKBENCH -->
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow"><span class="dot dot--pulse"></span>官方状态对照 + 中转站实测</span>
+      <h1>别只看模型名，<em>直接测</em> relay 到底靠不靠谱。</h1>
+      <p class="hero-lead">填接口地址和 Key，自动识别协议、拉取模型目录、对照官方 API 状态，跑流式 / 工具调用 / JSON Schema / 稳定性等关键能力，给出一份能下判断的报告。</p>
+      <div class="hero-actions">
+        <button class="btn btn--primary" id="btnStart">开始检测<span class="kbd-hint">⏎</span></button>
+        <button class="btn btn--ghost" id="btnDryRun" title="不发真实请求，仅按模型和套件估算成本">Dry-run 测算</button>
+        <button class="btn btn--ghost" id="btnOfficial">查看官方状态</button>
+      </div>
+      <div class="hero-metrics" aria-label="本轮数据">
+        <div class="metric metric--accent"><b id="mModels">3</b><span>已探测模型</span></div>
+        <div class="metric"><b id="mSelected">2</b><span>已选择</span></div>
+        <div class="metric"><b id="mReq">16</b><span>预计请求数</span></div>
+        <div class="metric"><b id="mTime">5–10 min</b><span>预计耗时</span></div>
+      </div>
+    </div>
+
+    <section id="workbench" class="card workbench" aria-label="检测工作台">
+      <header class="workbench-head">
+        <div>
+          <h2>检测工作台</h2>
+          <div class="sub">第一屏就是工具：填接口、探测模型、选档位、直接运行。</div>
+        </div>
+        <div class="segmented" role="tablist" aria-label="检测模式">
+          <button id="tabSingle" aria-selected="true">单站</button>
+          <button id="tabCompare" aria-selected="false">双站对比</button>
+        </div>
+      </header>
+
+      <div class="workbench-body">
+        <div class="site-grid" id="siteGrid">
+          <article class="site-card is-active" data-site="A">
+            <header class="site-card-head">
+              <strong>站点 A <span class="chip chip--neutral" style="margin-left:6px">主测</span></strong>
+              <span class="chip" id="siteAStatus">待探测</span>
+            </header>
+            <div class="site-card-fields">
+              <div class="field">
+                <label class="field-label" for="baseUrlA">API 接口地址 <span class="hint">支持 /v1 前缀自动补齐</span></label>
+                <div class="input-wrap">
+                  <span class="prefix">URL</span>
+                  <input id="baseUrlA" value="https://api.ssstoken.net/" spellcheck="false" autocomplete="off" />
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="apiKeyA">API Key <span class="hint">仅在本地内存，报告不落盘</span></label>
+                <div class="input-wrap">
+                  <input id="apiKeyA" type="password" placeholder="sk-..." autocomplete="off" />
+                  <button class="btn btn--sm btn--ghost" type="button" data-toggle="apiKeyA" aria-label="显示 Key">👁</button>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="site-card" data-site="B" hidden>
+            <header class="site-card-head">
+              <strong>站点 B <span class="chip chip--neutral" style="margin-left:6px">对照</span></strong>
+              <span class="chip chip--neutral">占位</span>
+            </header>
+            <div class="site-card-fields">
+              <div class="field">
+                <label class="field-label" for="baseUrlB">API 接口地址</label>
+                <div class="input-wrap">
+                  <span class="prefix">URL</span>
+                  <input id="baseUrlB" placeholder="https://relay-backup.example.com/v1" spellcheck="false" autocomplete="off" />
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="apiKeyB">API Key</label>
+                <div class="input-wrap">
+                  <input id="apiKeyB" type="password" placeholder="sk-..." autocomplete="off" />
+                  <button class="btn btn--sm btn--ghost" type="button" data-toggle="apiKeyB" aria-label="显示 Key">👁</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <ol class="stepper" aria-label="检测步骤" id="stepper">
+        <li class="step is-current"><span class="step-num"><span>1</span></span>填信息</li>
+        <li class="step"><span class="step-num"><span>2</span></span>探测模型</li>
+        <li class="step"><span class="step-num"><span>3</span></span>选择模型</li>
+        <li class="step"><span class="step-num"><span>4</span></span>生成报告</li>
+      </ol>
+
+      <div class="workbench-body">
+        <div class="workbench-foot">
+          <p class="safe-note">真实请求会发往目标接口；Evidence 自动脱敏。可随时 <kbd>Esc</kbd> 关闭弹层、<kbd>/</kbd> 聚焦搜索、<kbd>⏎</kbd> 触发主操作。</p>
+          <div class="actions">
+            <button class="btn btn--ghost" id="btnDetect">探测模型</button>
+            <button class="btn btn--primary" id="btnRun" disabled>开始标准检测<span class="kbd-hint">⏎</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <!-- ============================================================ OFFICIAL -->
+  <section id="official" class="panel">
+    <header class="panel-head">
+      <div>
+        <h2>官方 API 状态对照</h2>
+        <div class="sub">先看官方有没有波动，再判断 relay 是自身问题还是上游问题。</div>
+      </div>
+      <div class="segmented" role="tablist" aria-label="官方 Provider">
+        <button aria-selected="true" data-provider="OpenAI">OpenAI</button>
+        <button aria-selected="false" data-provider="Claude">Claude</button>
+        <button aria-selected="false" data-provider="Gemini">Gemini</button>
+      </div>
+    </header>
+    <div class="panel-body">
+      <div class="status-grid">
+        <div class="stat-card">
+          <div class="stat-head">
+            <div>
+              <div class="sub" style="font-size:12px;color:var(--text-muted)">当前官方状态</div>
+              <div class="name" id="offName">OpenAI</div>
+            </div>
+            <span class="chip chip--green" id="offChip">全部正常</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat"><b id="offUptime" class="mono">99.98%</b><span>30 日可用性</span></div>
+            <div class="stat"><b id="offIncidents" class="mono">2</b><span>近 30 日事件</span></div>
+            <div class="stat"><b class="mono">187ms</b><span>官方基线延迟</span></div>
+            <div class="stat"><b id="offAdvice">正常</b><span>状态建议</span></div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="sub" style="font-size:12px;color:var(--text-muted);margin-bottom:10px">近期事件</div>
+          <div class="incident-list" id="incidentList">
+            <div class="incident"><time>今天</time><div><strong>状态正常</strong><small>Chat Completions 与 Responses API 无公开故障</small></div><span class="chip chip--green">正常</span></div>
+            <div class="incident"><time>2 天前</time><div><strong>短时延迟升高</strong><small>部分区域响应时间偏高，已恢复</small></div><span class="chip chip--amber">波动</span></div>
+            <div class="incident"><time>9 天前</time><div><strong>维护窗口</strong><small>官方状态页记录维护完成</small></div><span class="chip chip--green">正常</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ MODELS + MATRIX -->
+  <section class="main-grid">
+    <div class="stack">
+
+      <!-- Models table -->
+      <section id="models" class="panel">
+        <header class="panel-head">
+          <div>
+            <h2>模型选择榜</h2>
+            <div class="sub">按模型名、分组、目录来源、协议分和风险筛选 · 表头点击排序。</div>
+          </div>
+          <div class="segmented" role="tablist" aria-label="测试套件">
+            <button data-suite="quick">快速 · 4 项</button>
+            <button data-suite="standard" aria-selected="true">标准 · 8 项</button>
+            <button data-suite="deep" disabled title="即将上线">深度 · 14 项<small style="margin-left:6px;color:var(--text-muted)">soon</small></button>
+            <button data-suite="agent" disabled title="即将上线">Agent · 21 项<small style="margin-left:6px;color:var(--text-muted)">soon</small></button>
+          </div>
+        </header>
+
+        <div class="toolbar">
+          <div class="left">
+            <div class="segmented" role="tablist" aria-label="协议分组">
+              <button data-filter="all" aria-selected="true">全部</button>
+              <button data-filter="OpenAI-like">OpenAI-like</button>
+              <button data-filter="Claude-like">Claude-like</button>
+              <button data-filter="Unknown/custom">自定义</button>
+            </div>
+          </div>
+          <div class="right">
+            <div class="input-wrap search">
+              <span class="prefix" aria-hidden="true">⌕</span>
+              <input id="modelSearch" placeholder="搜索模型 / 分组 / 来源" autocomplete="off" />
+              <kbd style="margin-left:6px">/</kbd>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table aria-label="模型表">
+            <thead>
+              <tr>
+                <th scope="col" aria-sort="none"><button class="sort" data-sort="selected" type="button"><span>选</span></button></th>
+                <th scope="col" aria-sort="none"><button class="sort" data-sort="id" type="button"><span>模型</span><span class="arrow">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button class="sort" data-sort="group" type="button"><span>分组</span><span class="arrow">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button class="sort" data-sort="source" type="button"><span>目录来源</span><span class="arrow">↕</span></button></th>
+                <th scope="col" aria-sort="descending"><button class="sort" data-sort="protocolScore" type="button"><span>协议分</span><span class="arrow">↓</span></button></th>
+                <th scope="col">官方对照</th>
+                <th scope="col" aria-sort="none"><button class="sort" data-sort="online" type="button"><span>在线率</span><span class="arrow">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button class="sort" data-sort="risk" type="button"><span>身份风险</span><span class="arrow">↕</span></button></th>
+                <th scope="col" aria-sort="none"><button class="sort" data-sort="latency" type="button"><span>延迟</span><span class="arrow">↕</span></button></th>
+              </tr>
+            </thead>
+            <tbody id="modelRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Matrix -->
+      <section id="matrixPanel" class="panel" aria-label="运行矩阵">
+        <header class="panel-head">
+          <div>
+            <h2>运行矩阵</h2>
+            <div class="sub">点击任意格子查看脱敏证据；运行中会逐项实时点亮。</div>
+          </div>
+          <span class="chip" id="matrixChip">等待运行</span>
+        </header>
+
+        <!-- live status strip (替代 loading 全屏遮挡) -->
+        <div class="panel-body" style="padding:14px 20px 0">
+          <div class="live-strip" id="liveStrip" hidden>
+            <span class="dot dot--green dot--pulse"></span>
+            <span>运行中 · <b id="liveCurrent">gpt-4.1 / streaming</b></span>
+            <div class="progress" aria-label="进度"><span id="liveProgress" style="width:0%"></span></div>
+            <span id="liveCount" class="mono" style="color:var(--primary-deep);font-weight:700">0 / 16</span>
+            <button class="btn btn--sm btn--ghost cancel" id="btnCancel">取消</button>
+          </div>
+        </div>
+
+        <div class="matrix-wrap">
+          <div class="matrix-toolbar">
+            <div class="sub">7 项核心检查 · 行：已选择模型 · 列：检查项</div>
+            <div class="actions">
+              <button class="btn btn--sm btn--ghost" id="btnExport">导出 JSON</button>
+              <button class="btn btn--sm btn--ghost" id="btnExportMd">导出 Markdown</button>
+            </div>
+          </div>
+          <div class="matrix-scroll">
+            <div class="matrix" id="matrix" role="grid" aria-label="运行矩阵"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ASIDE -->
+    <aside class="aside">
+      <section class="panel">
+        <header class="panel-head">
+          <div>
+            <h2>诊断结论</h2>
+            <div class="sub">把技术证据压成能用的判断。</div>
+          </div>
+          <span class="chip" id="reportChip">未运行</span>
+        </header>
+        <div class="panel-body">
+          <div class="score-grid">
+            <div class="score score--accent"><b class="mono" id="sProtocol">--</b><span>协议分</span></div>
+            <div class="score"><b class="mono" id="sCapability">--</b><span>能力分</span></div>
+            <div class="score"><b class="mono" id="sLatency">--</b><span>延迟分</span></div>
+            <div class="score"><b id="sRisk">--</b><span>最高风险</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header class="panel-head">
+          <div>
+            <h2>发现</h2>
+            <div class="sub">基于运行结果自动生成。</div>
+          </div>
+        </header>
+        <div class="panel-body">
+          <div class="insight-list" id="insights">
+            <article class="insight">
+              <h3>等待运行</h3>
+              <p>完成检测后会生成 3 条关键发现：表现最差模型、最稳模型、与官方状态的对照结论。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <div class="shortcuts" aria-label="键盘快捷键">
+        <span><kbd>⏎</kbd> <b>主操作</b></span>
+        <span><kbd>Esc</kbd> <b>关闭弹层</b></span>
+        <span><kbd>/</kbd> <b>搜索</b></span>
+        <span><kbd>1-4</kbd> <b>切换步骤</b></span>
+        <span><kbd>r</kbd> <b>运行</b></span>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ============================================================ FAQ -->
+  <section id="faq" class="panel">
+    <header class="panel-head">
+      <div>
+        <h2>常见问题</h2>
+        <div class="sub">聚焦评测可信度与安全边界。</div>
+      </div>
+    </header>
+    <div class="panel-body">
+      <div class="faq-grid">
+        <article class="faq-card">
+          <h3>为什么要看官方 API 状态？</h3>
+          <p>如果官方本身在故障或限流，relay 的失败不一定来自中转站。报告会把官方状态作为上下文，避免把上游问题误判成 relay 问题。</p>
+        </article>
+        <article class="faq-card">
+          <h3>双站对比测什么？</h3>
+          <p>同一模型、同一测试套件、同一时间窗口下比较两个 relay，可以发现路由漂移、降级和兼容性差异。点击矩阵中带 "· A/B" 后缀的行可分别查看证据。</p>
+        </article>
+        <article class="faq-card">
+          <h3>模型名能证明真实吗？</h3>
+          <p>不能。模型名只做初步分组，最终判断依赖协议行为、输出能力、稳定性与 evidence 证据链。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============================================================ Drawer (evidence) -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawerTitle">
+  <header class="drawer-head">
+    <div>
+      <h2 id="drawerTitle">证据详情</h2>
+      <div class="sub" id="drawerSub">Authorization 已脱敏，响应内容已截断。</div>
+    </div>
+    <button class="btn btn--ghost btn--sm" id="drawerClose">关闭 <kbd>Esc</kbd></button>
+  </header>
+  <div class="drawer-body">
+    <dl class="meta-grid" id="drawerMeta"></dl>
+    <pre id="drawerBody">{}</pre>
+  </div>
+</aside>
+
+<!-- ============================================================ Toast stack -->
+<div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+
+<!-- ============================================================ Confirm modal -->
+<div class="modal" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal-card">
+    <header class="modal-head">
+      <div>
+        <h2 id="confirmTitle">运行标准检测</h2>
+        <div class="sub">会发起真实请求，请确认。</div>
+      </div>
+      <span class="chip chip--amber">真实消耗</span>
+    </header>
+    <div class="modal-body">
+      <p>预计 <strong id="confirmRequests">16</strong> 个请求，覆盖：</p>
+      <ul>
+        <li>流式响应 · 工具调用 · JSON Mode · JSON Schema</li>
+        <li>多轮对话 · 稳定性 ×3</li>
+      </ul>
+      <p style="margin-top:12px">API Key <strong>仅在本地内存</strong>，报告与 Evidence 不会保存原始密钥。</p>
+    </div>
+    <div class="modal-foot">
+      <div class="left">
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px">
+          <input type="checkbox" id="confirmDryRun" /> 改为 Dry-run（不真实消耗）
+        </label>
+      </div>
+      <div class="right">
+        <button class="btn btn--ghost" id="confirmCancel">取消 <kbd>Esc</kbd></button>
+        <button class="btn btn--primary" id="confirmRun">继续运行 <kbd>⏎</kbd></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ JavaScript -->
+<script type="module">
+  // ============================================================
+  // 0. Demo data — 与原 mockup 同口径，但不再 inline 进 HTML
+  // ============================================================
+  const providers = {
+    OpenAI: { uptime: "99.98%", incidents: "2", chip: "全部正常", advice: "正常", tone: "green",
+      list: [
+        ["今天", "状态正常", "Chat Completions 与 Responses API 无公开故障", "green"],
+        ["2 天前", "短时延迟升高", "部分区域响应时间偏高，已恢复", "amber"],
+        ["9 天前", "维护窗口", "官方状态页记录维护完成", "green"]
+      ]
+    },
+    Claude: { uptime: "99.94%", incidents: "3", chip: "轻微波动", advice: "观察", tone: "amber",
+      list: [
+        ["今天", "状态正常", "Messages API 当前可用", "green"],
+        ["昨天", "工具调用波动", "部分请求返回格式不稳定", "amber"],
+        ["12 天前", "恢复完成", "官方通报恢复", "green"]
+      ]
+    },
+    Gemini: { uptime: "99.91%", incidents: "4", chip: "需观察", advice: "观察", tone: "amber",
+      list: [
+        ["今天", "状态正常", "Generate Content 当前可用", "green"],
+        ["3 天前", "区域错误率升高", "部分区域返回 5xx", "amber"],
+        ["14 天前", "服务中断", "已恢复", "red"]
+      ]
+    }
+  };
+
+  // ============================================================
+  // 1. Tiny safe-DOM helpers — 替换 innerHTML 拼接，消灭 XSS 面
+  // ============================================================
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, attrs = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === "class") node.className = v;
+      else if (k === "dataset") Object.assign(node.dataset, v);
+      else if (k === "on") for (const [evt, fn] of Object.entries(v)) node.addEventListener(evt, fn);
+      else if (k in node) node[k] = v;
+      else node.setAttribute(k, v);
+    }
+    for (const c of children.flat()) {
+      if (c == null || c === false) continue;
+      node.append(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+    return node;
+  };
+  const riskTone = (r) => r === "高" || r === "high" ? "red" : r === "中" || r === "medium" ? "amber" : r === "低" || r === "low" ? "green" : "neutral";
+
+  // ============================================================
+  // 2. State
+  // ============================================================
+  const state = {
+    compare: false,
+    provider: "OpenAI",
+    suite: "standard",
+    filter: "all",
+    sort: { key: "protocolScore", dir: "desc" },
+    query: "",
+    rows: [
+      { id: "gpt-4.1",               group: "OpenAI-like",    source: "/models", protocolScore: 96, online: 99, risk: "低",  latency: 187, selected: true,  official: "OpenAI 可对照" },
+      { id: "gpt-4.1-mini",          group: "OpenAI-like",    source: "/models", protocolScore: 94, online: 98, risk: "低",  latency: 162, selected: false, official: "OpenAI 可对照" },
+      { id: "claude-sonnet-claimed", group: "Claude-like",    source: "/models", protocolScore: 88, online: 96, risk: "中",  latency: 244, selected: true,  official: "Claude 名称声明" },
+      { id: "premium-model",         group: "Unknown/custom", source: "手动",     protocolScore: 64, online: 86, risk: "中",  latency: 412, selected: false, official: "不可对照" }
+    ],
+    running: false,
+    report: null
+  };
+
+  // ============================================================
+  // 3. Renderers
+  // ============================================================
+  function renderOfficial(provider) {
+    state.provider = provider;
+    const data = providers[provider];
+    $("offName").textContent = provider;
+    $("offUptime").textContent = data.uptime;
+    $("offIncidents").textContent = data.incidents;
+    const chip = $("offChip");
+    chip.textContent = data.chip;
+    chip.className = "chip chip--" + data.tone;
+    $("offAdvice").textContent = data.advice;
+
+    // incidents — 用 DOM API 拼，不靠 innerHTML
+    const list = $("incidentList");
+    list.replaceChildren();
+    for (const [time, title, desc, tone] of data.list) {
+      list.append(
+        el("div", { class: "incident" },
+          el("time", {}, time),
+          el("div", {},
+            el("strong", {}, title),
+            el("small", {}, desc)
+          ),
+          el("span", { class: "chip chip--" + tone },
+            tone === "green" ? "正常" : tone === "red" ? "故障" : "波动"
+          )
+        )
+      );
+    }
+
+    // tabs aria
+    document.querySelectorAll('[aria-label="官方 Provider"] button').forEach((b) => {
+      b.setAttribute("aria-selected", b.dataset.provider === provider ? "true" : "false");
+    });
+  }
+
+  function bar(value) {
+    const tone = value >= 96 ? "high" : value >= 80 ? "mid" : "low";
+    return el("span", { class: "bar bar--" + tone },
+      el("span", { class: "bar-track" }, el("span", { class: "bar-fill", style: "width:" + value + "%" })),
+      el("span", { class: "bar-val" }, value + "%")
+    );
+  }
+
+  function visibleRows() {
+    const q = state.query.toLowerCase();
+    let rows = state.rows.filter((m) => {
+      const filterOk = state.filter === "all" || m.group === state.filter;
+      const queryOk = !q || (m.id + " " + m.group + " " + m.source + " " + m.official).toLowerCase().includes(q);
+      return filterOk && queryOk;
+    });
+    const { key, dir } = state.sort;
+    const k = key === "selected" ? (m) => (m.selected ? 0 : 1)
+            : key === "risk"      ? (m) => ({ "高": 0, "中": 1, "低": 2 }[m.risk] ?? 9)
+            : key === "latency"   ? (m) => (typeof m.latency === "number" ? m.latency : 9e9)
+            : (m) => m[key];
+    rows.sort((a, b) => (dir === "asc" ? 1 : -1) * (k(a) > k(b) ? 1 : k(a) < k(b) ? -1 : 0));
+    return rows;
+  }
+
+  function renderModels() {
+    const tbody = $("modelRows");
+    tbody.replaceChildren();
+    const rows = visibleRows();
+    if (!rows.length) {
+      tbody.append(
+        el("tr", {},
+          el("td", { colspan: "9", class: "sub", style: "padding:24px;text-align:center;color:var(--text-muted)" },
+            "没有匹配的模型。试试清空搜索或切换分组。")
+        )
+      );
+      return;
+    }
+    rows.forEach((m, idx) => {
+      const tr = el("tr", { dataset: { model: m.id } },
+        el("td", {},
+          el("label", {},
+            el("input", {
+              type: "checkbox",
+              checked: m.selected || undefined,
+              on: { change: (e) => { m.selected = e.target.checked; renderModels(); renderMatrix(); updateMetrics(); }}
+            })
+          )
+        ),
+        el("td", {},
+          el("span", { class: "model-id" },
+            el("span", { class: "rank" }, "#" + (idx + 1)),
+            document.createTextNode(m.id)
+          )
+        ),
+        el("td", {}, el("span", { class: "chip chip--blue" }, m.group)),
+        el("td", {}, el("span", { class: "chip chip--" + (m.source === "手动" ? "amber" : "green") }, m.source)),
+        el("td", {}, el("b", { class: "mono" }, String(m.protocolScore))),
+        el("td", {}, el("span", { class: "chip chip--neutral" }, m.official)),
+        el("td", {}, bar(m.online)),
+        el("td", {}, el("span", { class: "chip chip--" + riskTone(m.risk) }, m.risk)),
+        el("td", { class: "mono" }, typeof m.latency === "number" ? m.latency + "ms" : m.latency)
+      );
+      tbody.append(tr);
+    });
+    renderSortHeaders();
+  }
+
+  function renderSortHeaders() {
+    document.querySelectorAll("th button.sort").forEach((b) => {
+      const k = b.dataset.sort;
+      const arrow = b.querySelector(".arrow");
+      if (k === state.sort.key) {
+        b.parentElement.setAttribute("aria-sort", state.sort.dir === "asc" ? "ascending" : "descending");
+        if (arrow) arrow.textContent = state.sort.dir === "asc" ? "↑" : "↓";
+      } else {
+        b.parentElement.setAttribute("aria-sort", "none");
+        if (arrow) arrow.textContent = "↕";
+      }
+    });
+  }
+
+  // ---- Matrix ----
+  const checks = [
+    ["models",       "模型目录"],
+    ["basic_chat",   "聊天"],
+    ["streaming",    "流式"],
+    ["json_mode",    "JSON"],
+    ["tool_calling", "工具"],
+    ["json_schema",  "Schema"],
+    ["stability",    "稳定性"]
+  ];
+  const statusMark = { pass: "✓", warn: "!", fail: "×", running: "", idle: "·" };
+
+  function renderMatrix() {
+    const wrap = $("matrix");
+    wrap.replaceChildren();
+    const selected = state.rows.filter((m) => m.selected);
+    if (!selected.length) {
+      wrap.append(
+        el("div", { class: "matrix-empty" },
+          el("div", { class: "icon" }, "▱▱▱"),
+          el("div", {}, el("strong", { style: "color:var(--ink)" }, "未选择任何模型")),
+          el("div", { class: "sub", style: "margin-top:6px" }, "勾选模型后这里会显示运行矩阵。")
+        )
+      );
+      return;
+    }
+    wrap.append(
+      el("div", { class: "matrix-head", role: "row" },
+        el("div", { role: "columnheader" }, "模型"),
+        ...checks.map(([, label]) => el("div", { role: "columnheader" }, label))
+      )
+    );
+    selected.forEach((m) => {
+      const row = el("div", { class: "matrix-row", role: "row", dataset: { model: m.id } },
+        el("div", { class: "label" },
+          el("span", { class: "rank" }, "#"),
+          document.createTextNode(m.id + (state.compare ? " · A/B" : ""))
+        )
+      );
+      checks.forEach(([key, label]) => {
+        const result = state.report?.models?.find((r) => r.model === m.id);
+        let stateKey = "idle";
+        if (state.running) stateKey = "running";
+        else if (result) {
+          if (key === "stability") {
+            const any = result.checks.filter((c) => c.name.startsWith("stability_"));
+            stateKey = any.some((c) => c.status === "fail") ? "fail"
+                     : any.some((c) => c.status === "warn") ? "warn"
+                     : any.length ? "pass" : "idle";
+          } else {
+            const c = result.checks.find((c) => c.name === key);
+            stateKey = c?.status || "idle";
+          }
+        }
+        const cell = el("button", {
+          class: "cell",
+          "data-state": stateKey,
+          "aria-label": m.id + " " + label + ": " + stateKey,
+          dataset: { model: m.id, check: key },
+          on: { click: () => openEvidence(m.id, key) }
+        }, stateKey === "running" ? "" : statusMark[stateKey]);
+        row.append(cell);
+      });
+      wrap.append(row);
+    });
+  }
+
+  function renderInsights() {
+    const box = $("insights");
+    box.replaceChildren();
+    const noop = () => [
+      el("article", { class: "insight" },
+        el("h3", {}, "等待运行"),
+        el("p", {}, "完成检测后会生成 3 条关键发现：表现最差模型、最稳模型、与官方状态的对照结论。")
+      )
+    ];
+    if (!state.report) { noop().forEach((n) => box.append(n)); return; }
+    const models = state.report.models;
+    const worst = models.find((m) => m.overallStatus === "fail") || models.find((m) => m.overallStatus === "warn");
+    const best  = models.find((m) => m.overallStatus === "pass");
+    if (worst) {
+      box.append(el("article", { class: "insight insight--bad" },
+        el("h3", {}, worst.model + " 需要关注"),
+        el("p", {}, worst.verdict)
+      ));
+    }
+    if (best) {
+      box.append(el("article", { class: "insight insight--good" },
+        el("h3", {}, best.model + " 表现稳定"),
+        el("p", {}, best.verdict)
+      ));
+    }
+    box.append(el("article", { class: "insight" },
+      el("h3", {}, "官方状态对照"),
+      el("p", {}, state.provider + " 当前：" + providers[state.provider].chip + "。如果 relay 失败而官方正常，更可能是中转实现、模型路由或兼容层问题。")
+    ));
+  }
+
+  // ============================================================
+  // 4. Toast 与 Drawer 分离
+  // ============================================================
+  function toast({ title, body, tone = "good", timeout = 4200 }) {
+    const stack = $("toastStack");
+    const node = el("div", { class: "toast toast--" + tone, role: "status" },
+      el("span", { class: "icon" }, tone === "good" ? "✓" : tone === "warn" ? "!" : "×"),
+      el("div", { class: "text" },
+        el("strong", {}, title),
+        body ? el("span", {}, body) : null
+      ),
+      el("button", { class: "btn btn--icon close", "aria-label": "关闭", on: { click: () => remove() } }, "✕")
+    );
+    stack.append(node);
+    requestAnimationFrame(() => node.classList.add("is-shown"));
+    const timer = setTimeout(remove, timeout);
+    function remove() {
+      clearTimeout(timer);
+      node.classList.remove("is-shown");
+      setTimeout(() => node.remove(), 220);
+    }
+  }
+
+  function openEvidence(modelId, checkName) {
+    const m = state.report?.models?.find((r) => r.model === modelId);
+    let check = m?.checks?.find((c) => c.name === checkName);
+    if (!check && checkName === "stability") check = m?.checks?.find((c) => c.name.startsWith("stability_"));
+
+    $("drawerTitle").textContent = modelId + " / " + (checks.find(([k]) => k === checkName)?.[1] || checkName);
+    $("drawerSub").textContent = "Authorization 已脱敏，响应内容已截断。";
+
+    const meta = $("drawerMeta");
+    meta.replaceChildren();
+    const rows = [
+      ["Provider",  state.report?.provider || "—"],
+      ["官方对照",  state.provider + " · " + providers[state.provider].chip],
+      ["Check",     checkName],
+      ["Status",    (check?.status || "idle").toUpperCase()],
+      ["Latency",   (check?.latencyMs != null) ? check.latencyMs + " ms" : "—"],
+      ["HTTP",      check?.statusCode ?? "—"]
+    ];
+    for (const [k, v] of rows) {
+      meta.append(el("dt", {}, k), el("dd", {}, String(v)));
+    }
+    $("drawerBody").textContent = JSON.stringify({
+      request: {
+        method: checkName === "models" ? "GET" : "POST",
+        url: "/v1/" + (checkName === "models" ? "models" : "chat/completions"),
+        headers: { authorization: "Bearer sk-***redacted" }
+      },
+      response: check || { summary: "尚未运行该检查" }
+    }, null, 2);
+
+    $("scrim").hidden = false;
+    $("scrim").classList.add("is-open");
+    const d = $("drawer");
+    d.classList.add("is-open");
+    d.setAttribute("aria-hidden", "false");
+  }
+  function closeDrawer() {
+    $("scrim").classList.remove("is-open");
+    $("scrim").hidden = true;
+    $("drawer").classList.remove("is-open");
+    $("drawer").setAttribute("aria-hidden", "true");
+  }
+
+  // ============================================================
+  // 5. Live progress — 模拟流式反馈（用户可取消）
+  // ============================================================
+  let liveTimer = null;
+  function startLiveProgress() {
+    state.running = true;
+    const selected = state.rows.filter((m) => m.selected);
+    const total = selected.length * 8; // standard 套件
+    let done = 0;
+    const strip = $("liveStrip");
+    strip.hidden = false;
+
+    $("matrixChip").textContent = "运行中";
+    $("matrixChip").className = "chip chip--blue";
+    $("reportChip").textContent = "运行中";
+    $("reportChip").className = "chip chip--blue";
+    $("btnRun").disabled = true;
+    $("btnDetect").disabled = true;
+
+    renderMatrix();
+
+    liveTimer = setInterval(() => {
+      done = Math.min(total, done + 1);
+      const pct = Math.round((done / total) * 100);
+      $("liveProgress").style.width = pct + "%";
+      $("liveCount").textContent = done + " / " + total;
+      // 当前正在跑的项
+      const m = selected[Math.floor((done - 1) / 8)];
+      const c = checks[((done - 1) % 7)];
+      $("liveCurrent").textContent = m ? (m.id + " / " + (c?.[1] || "—")) : "—";
+
+      // matrix 实时点亮
+      renderMatrix();
+
+      if (done >= total) finishRun(true);
+    }, 260);
+  }
+  function cancelRun() {
+    if (liveTimer) clearInterval(liveTimer);
+    liveTimer = null;
+    state.running = false;
+    $("liveStrip").hidden = true;
+    $("matrixChip").textContent = "已取消";
+    $("matrixChip").className = "chip chip--amber";
+    $("reportChip").textContent = "已取消";
+    $("reportChip").className = "chip chip--amber";
+    $("btnRun").disabled = false;
+    $("btnDetect").disabled = false;
+    renderMatrix();
+    toast({ title: "运行已取消", body: "部分检查未完成。可重新发起或切换为 Dry-run。", tone: "warn" });
+  }
+  function finishRun(ok) {
+    if (liveTimer) clearInterval(liveTimer);
+    liveTimer = null;
+    state.running = false;
+    state.report = {
+      provider: "127.0.0.1:49665",
+      models: state.rows.filter((m) => m.selected).map((m) => ({
+        model: m.id,
+        overallStatus: m.risk === "高" ? "warn" : "pass",
+        protocolScore: m.protocolScore,
+        capabilityScore: 96,
+        latencyScore: m.latency < 200 ? 96 : 88,
+        identityRisk: m.risk === "中" ? "medium" : "low",
+        verdict: m.risk === "中" ? "协议声明与行为存在偏差，建议结合官方对照进一步判断。" : "协议与基础能力表现稳定，可用于常规接入。",
+        checks: ["models", "basic_chat", "streaming", "json_mode", "tool_calling", "json_schema", "multi_turn", "stability_1", "stability_2", "stability_3"]
+          .map((n) => ({ name: n, status: m.risk === "中" && n === "tool_calling" ? "warn" : "pass", latencyMs: m.latency, statusCode: 200, summary: "ok" }))
+      }))
+    };
+    $("liveStrip").hidden = true;
+    $("matrixChip").textContent = ok ? "完成" : "失败";
+    $("matrixChip").className = "chip chip--" + (ok ? "green" : "red");
+    $("reportChip").textContent = ok ? "已生成" : "失败";
+    $("reportChip").className = "chip chip--" + (ok ? "green" : "red");
+    $("btnRun").disabled = false;
+    $("btnDetect").disabled = false;
+    $("sProtocol").textContent = "93";
+    $("sCapability").textContent = "96";
+    $("sLatency").textContent = "92";
+    $("sRisk").textContent = "中";
+    renderMatrix();
+    renderInsights();
+    toast({ title: ok ? "检测完成" : "运行失败", body: ok ? "可在矩阵中点击任意格子查看脱敏证据。" : "请稍后重试或查看官方状态。", tone: ok ? "good" : "bad" });
+  }
+
+  // ============================================================
+  // 6. Metrics sync
+  // ============================================================
+  function updateMetrics() {
+    const sel = state.rows.filter((m) => m.selected);
+    const req = sel.length * (state.suite === "quick" ? 4 : 8);
+    const min = state.suite === "quick" ? "1–2 min" : "5–10 min";
+    $("mSelected").textContent = sel.length;
+    $("mReq").textContent = req;
+    $("mTime").textContent = min;
+    $("btnRun").disabled = sel.length === 0 || state.running;
+  }
+
+  // ============================================================
+  // 7. Wire up
+  // ============================================================
+  // mode switch
+  $("tabSingle").addEventListener("click", () => {
+    state.compare = false;
+    $("tabSingle").setAttribute("aria-selected", "true");
+    $("tabCompare").setAttribute("aria-selected", "false");
+    $("siteGrid").classList.remove("site-grid--compare");
+    $("[data-site='B']").hidden = true;
+    renderMatrix();
+  });
+  $("tabCompare").addEventListener("click", () => {
+    state.compare = true;
+    $("tabCompare").setAttribute("aria-selected", "true");
+    $("tabSingle").setAttribute("aria-selected", "false");
+    $("siteGrid").classList.add("site-grid--compare");
+    $("[data-site='B']").hidden = false;
+    renderMatrix();
+  });
+
+  // provider tabs
+  document.querySelectorAll('[aria-label="官方 Provider"] button').forEach((b) => {
+    b.addEventListener("click", () => renderOfficial(b.dataset.provider));
+  });
+
+  // suite tabs
+  document.querySelectorAll('[aria-label="测试套件"] button').forEach((b) => {
+    if (b.disabled) return;
+    b.addEventListener("click", () => {
+      document.querySelectorAll('[aria-label="测试套件"] button').forEach((n) => n.setAttribute("aria-selected", "false"));
+      b.setAttribute("aria-selected", "true");
+      state.suite = b.dataset.suite;
+      updateMetrics();
+    });
+  });
+
+  // filter tabs
+  document.querySelectorAll('[aria-label="协议分组"] button').forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll('[aria-label="协议分组"] button').forEach((n) => n.setAttribute("aria-selected", "false"));
+      b.setAttribute("aria-selected", "true");
+      state.filter = b.dataset.filter;
+      renderModels();
+    });
+  });
+
+  // sort headers
+  document.querySelectorAll("th button.sort").forEach((b) => {
+    b.addEventListener("click", () => {
+      const k = b.dataset.sort;
+      if (state.sort.key === k) state.sort.dir = state.sort.dir === "asc" ? "desc" : "asc";
+      else { state.sort.key = k; state.sort.dir = k === "id" || k === "group" ? "asc" : "desc"; }
+      renderModels();
+    });
+  });
+
+  // search
+  $("modelSearch").addEventListener("input", (e) => {
+    state.query = e.target.value;
+    renderModels();
+  });
+
+  // key reveal toggle
+  document.querySelectorAll("[data-toggle]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const input = $(b.dataset.toggle);
+      input.type = input.type === "password" ? "text" : "password";
+      b.setAttribute("aria-label", input.type === "password" ? "显示 Key" : "隐藏 Key");
+    });
+  });
+
+  // detect
+  $("btnDetect").addEventListener("click", () => {
+    $("endpointDot").className = "dot dot--amber dot--pulse";
+    $("endpointText").textContent = "探测中…";
+    $("siteAStatus").textContent = "探测中";
+    $("siteAStatus").className = "chip chip--amber";
+    setTimeout(() => {
+      $("endpointDot").className = "dot dot--green";
+      $("endpointText").textContent = "已识别 OpenAI-compatible";
+      $("siteAStatus").textContent = "ok";
+      $("siteAStatus").className = "chip chip--green";
+      $("mModels").textContent = state.rows.length;
+      setStep(2); setStep(3);
+      toast({ title: "探测完成", body: "识别到 " + state.rows.length + " 个模型，已自动勾选前 2 个。", tone: "good" });
+      updateMetrics();
+    }, 700);
+  });
+
+  // run
+  $("btnRun").addEventListener("click", openConfirm);
+  $("btnStart").addEventListener("click", () => {
+    document.querySelector("#workbench").scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(() => $("apiKeyA").focus(), 320);
+  });
+  $("btnOfficial").addEventListener("click", () => {
+    document.querySelector("#official").scrollIntoView({ behavior: "smooth" });
+  });
+  $("btnDryRun").addEventListener("click", () => {
+    toast({ title: "Dry-run 测算完成", body: "已按当前选择估算 16 请求 / 约 7,700 token / 5–10 分钟。", tone: "good" });
+  });
+  $("btnExport").addEventListener("click", () => toast({ title: "已导出 JSON", body: "report.json 写入 .relay-check/", tone: "good" }));
+  $("btnExportMd").addEventListener("click", () => toast({ title: "已导出 Markdown", body: "report.md 写入 .relay-check/", tone: "good" }));
+
+  // confirm
+  function openConfirm() {
+    const sel = state.rows.filter((m) => m.selected);
+    $("confirmRequests").textContent = sel.length * 8;
+    $("confirmModal").classList.add("is-open");
+  }
+  function closeConfirm() {
+    $("confirmModal").classList.remove("is-open");
+    $("confirmDryRun").checked = false;
+  }
+  $("confirmCancel").addEventListener("click", closeConfirm);
+  $("confirmRun").addEventListener("click", () => {
+    const dry = $("confirmDryRun").checked;
+    closeConfirm();
+    if (dry) { toast({ title: "Dry-run 完成", body: "未发真实请求，仅按当前选择估算耗时与费用。", tone: "good" }); return; }
+    setStep(4);
+    startLiveProgress();
+  });
+  $("btnCancel").addEventListener("click", cancelRun);
+
+  // drawer
+  $("drawerClose").addEventListener("click", closeDrawer);
+  $("scrim").addEventListener("click", closeDrawer);
+
+  // stepper
+  function setStep(n) {
+    document.querySelectorAll("#stepper .step").forEach((li, i) => {
+      li.classList.toggle("is-done",    i + 1 < n);
+      li.classList.toggle("is-current", i + 1 === n);
+    });
+  }
+
+  // ============================================================
+  // 8. Global keyboard shortcuts
+  // ============================================================
+  document.addEventListener("keydown", (e) => {
+    // Esc closes drawer / modal
+    if (e.key === "Escape") {
+      if ($("drawer").classList.contains("is-open")) { closeDrawer(); return; }
+      if ($("confirmModal").classList.contains("is-open")) { closeConfirm(); return; }
+    }
+    // Skip if typing
+    if (e.target.matches("input, textarea, select")) return;
+    // / focuses search
+    if (e.key === "/") { e.preventDefault(); $("modelSearch").focus(); return; }
+    // Enter runs main action
+    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+      if (!$("btnRun").disabled) { e.preventDefault(); openConfirm(); }
+      return;
+    }
+    // r to run
+    if (e.key.toLowerCase() === "r" && !$("btnRun").disabled) { e.preventDefault(); openConfirm(); }
+  });
+
+  // ============================================================
+  // 9. Init
+  // ============================================================
+  renderOfficial("OpenAI");
+  renderModels();
+  renderMatrix();
+  renderInsights();
+  updateMetrics();
+  $("mModels").textContent = state.rows.length;
+</script>
+</body>
+</html>

@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>relay-check · 检测驾驶舱 mock-up</title>
+  <style>
+    :root {
+      --bg: #07090d;
+      --panel: rgba(14, 18, 25, .94);
+      --panel-2: rgba(18, 23, 32, .96);
+      --panel-3: rgba(23, 29, 40, .96);
+      --line: #253041;
+      --line-soft: rgba(255, 255, 255, .07);
+      --text: #c9d2df;
+      --ink: #f5f7fb;
+      --muted: #8792a6;
+      --faint: #5f6a7d;
+      --ok: #10d99a;
+      --ok-dim: rgba(16, 217, 154, .14);
+      --warn: #f4bd38;
+      --warn-dim: rgba(244, 189, 56, .15);
+      --bad: #fb7185;
+      --bad-dim: rgba(251, 113, 133, .14);
+      --info: #60a5fa;
+      --info-dim: rgba(96, 165, 250, .14);
+      --violet: #a78bfa;
+      --violet-dim: rgba(167, 139, 250, .12);
+      --shadow: 0 18px 60px rgba(0, 0, 0, .42);
+      --radius: 8px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      color: var(--text);
+      background:
+        linear-gradient(to right, rgba(255,255,255,.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,.035) 1px, transparent 1px),
+        radial-gradient(900px 520px at 10% 0%, rgba(16, 217, 154, .12), transparent 58%),
+        radial-gradient(740px 440px at 82% 10%, rgba(96, 165, 250, .10), transparent 62%),
+        var(--bg);
+      background-size: 44px 44px, 44px 44px, auto, auto, auto;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      letter-spacing: 0;
+    }
+
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    h1, h2, h3, p { margin: 0; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: 54px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 20px;
+      padding: 0 28px;
+      border-bottom: 1px solid var(--line-soft);
+      background: rgba(7, 9, 13, .78);
+      backdrop-filter: blur(16px);
+    }
+
+    .brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+    .mark {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      color: #00190f;
+      font-weight: 900;
+      background: linear-gradient(135deg, #8af5d1, var(--ok) 68%, #7dd3fc);
+      box-shadow: 0 10px 30px rgba(16, 217, 154, .26);
+    }
+    .brand strong { display: block; color: var(--ink); font-size: 14px; line-height: 1; }
+    .brand span { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .nav { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line-soft); border-radius: 8px; padding: 4px; background: rgba(13, 17, 24, .82); }
+    .nav button {
+      height: 30px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .nav button.active { background: var(--panel-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+    .right-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    .pill, .chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      background: rgba(18, 23, 32, .86);
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .chip.ok { color: var(--ok); border-color: rgba(16,217,154,.34); background: var(--ok-dim); }
+    .chip.warn { color: var(--warn); border-color: rgba(244,189,56,.36); background: var(--warn-dim); }
+    .chip.bad { color: var(--bad); border-color: rgba(251,113,133,.35); background: var(--bad-dim); }
+    .chip.info { color: #93c5fd; border-color: rgba(96,165,250,.34); background: var(--info-dim); }
+
+    .shell {
+      width: min(1500px, calc(100vw - 40px));
+      margin: 22px auto 60px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, rgba(18, 23, 32, .95), rgba(11, 15, 22, .95));
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .panel-head {
+      min-height: 58px;
+      padding: 16px 18px;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .panel-head h2 { color: var(--ink); font-size: 18px; }
+    .panel-head p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .panel-body { padding: 16px 18px 18px; }
+
+    .stagebar {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .stage {
+      min-height: 58px;
+      display: grid;
+      align-content: center;
+      gap: 4px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(15, 20, 29, .9);
+      color: var(--muted);
+    }
+    .stage strong { color: var(--text); font-size: 13px; }
+    .stage span { font-size: 11px; }
+    .stage.done { border-color: rgba(16,217,154,.25); background: rgba(16,217,154,.08); }
+    .stage.active { border-color: rgba(96,165,250,.55); background: rgba(96,165,250,.12); box-shadow: inset 0 0 0 1px rgba(96,165,250,.12); }
+    .stage.done strong { color: var(--ok); }
+    .stage.active strong { color: #bfdbfe; }
+
+    .input-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .field {
+      min-height: 64px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(12, 16, 23, .8);
+      padding: 10px 12px;
+      display: grid;
+      gap: 6px;
+    }
+    .field.wide { grid-column: 1 / -1; }
+    .field label { color: var(--muted); font-size: 11px; font-weight: 800; text-transform: uppercase; }
+    .field input {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--ink);
+      font-weight: 800;
+    }
+    .field .value { color: var(--ink); font-weight: 800; }
+    .hint { color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+    .models {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .model-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 54px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(13, 18, 26, .86);
+    }
+    .check {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      border: 1px solid rgba(16,217,154,.55);
+      background: var(--ok-dim);
+      display: grid;
+      place-items: center;
+      color: var(--ok);
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .check.muted { border-color: var(--line); background: rgba(255,255,255,.03); color: transparent; }
+    .model-row h3 { color: var(--ink); font-size: 14px; }
+    .model-row p { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+    .suite-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .suite {
+      min-height: 72px;
+      text-align: left;
+      padding: 13px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: rgba(13, 18, 26, .86);
+    }
+    .suite.active { border-color: rgba(16,217,154,.46); background: rgba(16,217,154,.10); }
+    .suite strong { display: block; color: var(--ink); font-size: 16px; }
+    .suite span { display: block; color: var(--muted); margin-top: 5px; font-size: 12px; }
+
+    .auto-rank {
+      margin-top: 10px;
+      padding: 12px;
+      border: 1px solid rgba(96,165,250,.34);
+      border-radius: 8px;
+      background: linear-gradient(180deg, rgba(96,165,250,.13), rgba(167,139,250,.08));
+    }
+    .auto-rank .topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .auto-rank strong { color: var(--ink); font-size: 14px; }
+    .auto-rank p { color: var(--muted); font-size: 12px; line-height: 1.55; margin-top: 7px; }
+
+    .cta {
+      width: 100%;
+      height: 44px;
+      margin-top: 12px;
+      border: 0;
+      border-radius: 8px;
+      color: #00190f;
+      font-weight: 900;
+      background: linear-gradient(135deg, #78f3ca, var(--ok));
+      box-shadow: 0 12px 36px rgba(16, 217, 154, .26);
+    }
+
+    .rail {
+      position: sticky;
+      top: 72px;
+      display: grid;
+      gap: 14px;
+    }
+    .status-card { padding: 16px; }
+    .status-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .status-title h2 { color: var(--ink); font-size: 16px; }
+    .dial {
+      width: 132px;
+      aspect-ratio: 1;
+      margin: 18px auto 16px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at center, rgba(12, 16, 23, .98) 0 56%, transparent 57%),
+        conic-gradient(var(--ok) 0 68%, rgba(255,255,255,.08) 68% 100%);
+      box-shadow: inset 0 0 0 1px var(--line), 0 14px 42px rgba(0,0,0,.34);
+    }
+    .dial strong { color: var(--ink); font-size: 34px; }
+    .dial span { display: block; color: var(--muted); font-size: 11px; text-align: center; margin-top: -4px; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .metric {
+      min-height: 66px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(12, 16, 23, .7);
+      padding: 10px;
+    }
+    .metric span { display: block; color: var(--muted); font-size: 11px; }
+    .metric b { display: block; color: var(--ink); font-size: 16px; margin-top: 8px; }
+
+    .live-list { display: grid; gap: 8px; margin-top: 12px; }
+    .live-item {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 8px;
+      align-items: center;
+      min-height: 38px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(13, 18, 26, .86);
+      border: 1px solid var(--line-soft);
+      font-size: 12px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--faint); }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 0 4px rgba(16,217,154,.10); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 0 4px rgba(244,189,56,.10); }
+    .dot.info { background: var(--info); box-shadow: 0 0 0 4px rgba(96,165,250,.12); }
+
+    .report-summary {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+    .verdict {
+      border: 1px solid rgba(16,217,154,.36);
+      border-radius: 8px;
+      background: linear-gradient(180deg, rgba(16,217,154,.13), rgba(16,217,154,.06));
+      padding: 16px;
+      display: grid;
+      align-content: space-between;
+      min-height: 190px;
+    }
+    .grade { display: flex; align-items: end; gap: 10px; }
+    .grade strong { color: var(--ink); font-size: 62px; line-height: .9; letter-spacing: 0; }
+    .grade span { color: var(--ok); font-weight: 900; margin-bottom: 8px; }
+    .verdict h3 { color: var(--ink); font-size: 16px; margin-top: 14px; }
+    .verdict p { color: var(--text); font-size: 13px; line-height: 1.55; margin-top: 8px; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .summary-grid .metric { min-height: 91px; }
+    .summary-grid .metric b { font-size: 18px; }
+
+    .matrix-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(10, 14, 20, .72);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 920px;
+      font-size: 12px;
+    }
+    th, td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--line-soft);
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; background: rgba(17, 22, 31, .86); }
+    td { color: var(--text); }
+    tr:last-child td { border-bottom: 0; }
+    .score-cell { font-weight: 900; color: var(--ink); font-size: 16px; }
+    .heat {
+      width: 54px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      border: 1px solid var(--line-soft);
+      font-weight: 900;
+      color: var(--ink);
+    }
+    .heat.good { background: rgba(16,217,154,.18); color: var(--ok); }
+    .heat.mid { background: rgba(244,189,56,.16); color: var(--warn); }
+
+    details {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(12, 16, 23, .78);
+      overflow: hidden;
+    }
+    details + details { margin-top: 8px; }
+    summary {
+      min-height: 52px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 10px;
+      align-items: center;
+      padding: 0 12px;
+      cursor: pointer;
+      color: var(--ink);
+      font-weight: 900;
+    }
+    summary::marker { color: var(--muted); }
+    .evidence-body {
+      padding: 12px;
+      border-top: 1px solid var(--line-soft);
+      display: grid;
+      gap: 8px;
+    }
+    .evidence-row {
+      display: grid;
+      grid-template-columns: 80px minmax(0, 1fr) 80px;
+      gap: 10px;
+      align-items: center;
+      min-height: 38px;
+      border-radius: 8px;
+      background: rgba(18, 23, 32, .86);
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .evidence-row .latency { color: var(--muted); text-align: right; }
+
+    .section-gap { margin-top: 14px; }
+    .mobile-note { display: none; }
+
+    @media (max-width: 1120px) {
+      .shell { grid-template-columns: 1fr; }
+      .rail { position: static; }
+      .report-summary { grid-template-columns: 1fr; }
+      .summary-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 720px) {
+      .topbar { grid-template-columns: 1fr; height: auto; padding: 12px 14px; justify-items: start; }
+      .nav, .right-actions { display: none; }
+      .shell { width: calc(100vw - 24px); margin-top: 14px; }
+      .stagebar, .input-grid, .suite-grid, .summary-grid { grid-template-columns: 1fr; }
+      .model-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+      .model-row .mono { display: none; }
+      summary { grid-template-columns: 1fr auto; }
+      summary .mono { display: none; }
+      .evidence-row { grid-template-columns: 70px 1fr; }
+      .evidence-row .latency { display: none; }
+      .mobile-note { display: block; color: var(--muted); font-size: 12px; margin-top: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">R</div>
+      <div>
+        <strong>relay-check</strong>
+        <span>中转 API 体检</span>
+      </div>
+    </div>
+    <nav class="nav" aria-label="主导航">
+      <button class="active">检测</button>
+      <button>天梯排行</button>
+      <button>官方 API 状态</button>
+    </nav>
+    <div class="right-actions">
+      <span class="pill">Mock-up</span>
+      <span class="chip ok">Auto Ladder</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section>
+      <div class="stagebar" aria-label="检测阶段">
+        <div class="stage done"><strong>端点探测</strong><span>协议与模型目录已确认</span></div>
+        <div class="stage done"><strong>模型选择</strong><span>3 个模型进入本次检测</span></div>
+        <div class="stage done"><strong>测试配置</strong><span>Standard · 自动上榜</span></div>
+        <div class="stage active"><strong>运行中</strong><span>结构化与稳定性检查</span></div>
+        <div class="stage"><strong>报告生成</strong><span>等待汇总与发布</span></div>
+      </div>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>1. 目标端点</h2>
+            <p>输入只用于本次检测，API Key 不写入报告、不保存、不进入天梯。</p>
+          </div>
+          <span class="chip ok">openai-compatible</span>
+        </div>
+        <div class="panel-body">
+          <div class="input-grid">
+            <div class="field wide">
+              <label>Base URL</label>
+              <input value="https://api.ssstoken.net/" aria-label="Base URL" />
+            </div>
+            <div class="field wide">
+              <label>API Key</label>
+              <input value="sk-••••••••••••••••••••••••••••••••••••••••••" aria-label="API Key" />
+            </div>
+            <div class="field">
+              <label>Resolved URL</label>
+              <div class="value mono">https://api.ssstoken.net/v1</div>
+            </div>
+            <div class="field">
+              <label>Models</label>
+              <div class="value">6 个可识别模型</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel section-gap">
+        <div class="panel-head">
+          <div>
+            <h2>2. 模型范围</h2>
+            <p>默认勾选可识别模型；不确定或图像模型可先留作观察样本。</p>
+          </div>
+          <span class="chip info">3 selected</span>
+        </div>
+        <div class="panel-body">
+          <div class="models">
+            <div class="model-row">
+              <div class="check">✓</div>
+              <div><h3>gpt-5.4</h3><p>OpenAI-like · name_family_guess</p></div>
+              <span class="chip ok">openai</span>
+              <span class="mono">score target</span>
+            </div>
+            <div class="model-row">
+              <div class="check">✓</div>
+              <div><h3>gpt-5.4-mini</h3><p>OpenAI-like · small model latency baseline</p></div>
+              <span class="chip ok">openai</span>
+              <span class="mono">compare</span>
+            </div>
+            <div class="model-row">
+              <div class="check">✓</div>
+              <div><h3>gpt-5.5</h3><p>OpenAI-like · performance and stability probe</p></div>
+              <span class="chip ok">openai</span>
+              <span class="mono">compare</span>
+            </div>
+            <div class="model-row">
+              <div class="check muted">·</div>
+              <div><h3>codex-auto-review</h3><p>Unknown/custom · 暂不参与真实性判断</p></div>
+              <span class="chip warn">observe</span>
+              <span class="mono">skip</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel section-gap">
+        <div class="panel-head">
+          <div>
+            <h2>3. 测试配置</h2>
+            <p>天梯收集变成默认行为：公开中转域名、协议、模型摘要和分数；不收集 Key。</p>
+          </div>
+          <span class="chip ok">自动进入天梯</span>
+        </div>
+        <div class="panel-body">
+          <div class="suite-grid">
+            <button class="suite"><strong>Quick</strong><span>22 请求 / 模型 · 1-2 分钟</span></button>
+            <button class="suite active"><strong>Standard</strong><span>35 请求 / 模型 · 5-10 分钟</span></button>
+            <button class="suite"><strong>Deep</strong><span>62 请求 / 模型 · 10-20 分钟</span></button>
+            <button class="suite"><strong>Agent</strong><span>28 请求 / 模型 · Codex smoke test</span></button>
+          </div>
+          <div class="auto-rank">
+            <div class="topline">
+              <strong>天梯数据将自动提交</strong>
+              <span class="chip info">Key excluded</span>
+            </div>
+            <p>提交内容只包含 relay 标识 hash、host/rootPath、协议、模型摘要、六维评分、时间戳和本地探测元数据。API Key、请求正文原文和敏感 header 不会进入公开记录。</p>
+          </div>
+          <button class="cta">开始标准检测</button>
+        </div>
+      </article>
+
+      <article class="panel section-gap">
+        <div class="panel-head">
+          <div>
+            <h2>4. 检测报告</h2>
+            <p>先给判断，再给矩阵，最后展开 evidence。</p>
+          </div>
+          <span class="chip warn">running preview</span>
+        </div>
+        <div class="panel-body">
+          <div class="report-summary">
+            <div class="verdict">
+              <div>
+                <div class="grade"><strong>A</strong><span>95 / 100</span></div>
+                <h3>可用于普通生产流量</h3>
+                <p>协议、工具调用和核心能力表现稳定；主要风险来自重复请求稳定性，建议先限制高并发和长任务。</p>
+              </div>
+              <span class="chip ok">自动上榜中</span>
+            </div>
+            <div class="summary-grid">
+              <div class="metric"><span>最大风险</span><b>路由漂移</b></div>
+              <div class="metric"><span>建议用途</span><b>聊天 / 工具流</b></div>
+              <div class="metric"><span>公开状态</span><b>已排队</b></div>
+              <div class="metric"><span>Key 状态</span><b>未保存</b></div>
+              <div class="metric"><span>模型数</span><b>3</b></div>
+              <div class="metric"><span>请求数</span><b>105</b></div>
+              <div class="metric"><span>失败检查</span><b>0</b></div>
+              <div class="metric"><span>警告检查</span><b>2</b></div>
+            </div>
+          </div>
+
+          <div class="section-gap">
+            <div class="matrix-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>模型</th>
+                    <th>总分</th>
+                    <th>等级</th>
+                    <th>协议</th>
+                    <th>身份可信</th>
+                    <th>核心能力</th>
+                    <th>工具调用</th>
+                    <th>稳定性</th>
+                    <th>性能</th>
+                    <th>结论</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong class="mono">gpt-5.4</strong></td>
+                    <td class="score-cell">95</td>
+                    <td><span class="chip ok">A</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat mid">75</span></td>
+                    <td><span class="heat good">91</span></td>
+                    <td>可用，关注稳定性</td>
+                  </tr>
+                  <tr>
+                    <td><strong class="mono">gpt-5.4-mini</strong></td>
+                    <td class="score-cell">92</td>
+                    <td><span class="chip ok">A</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat good">96</span></td>
+                    <td><span class="heat good">91</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat mid">75</span></td>
+                    <td><span class="heat good">88</span></td>
+                    <td>适合低成本默认模型</td>
+                  </tr>
+                  <tr>
+                    <td><strong class="mono">gpt-5.5</strong></td>
+                    <td class="score-cell">96</td>
+                    <td><span class="chip ok">S</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat good">100</span></td>
+                    <td><span class="heat mid">83</span></td>
+                    <td><span class="heat good">93</span></td>
+                    <td>推荐优先复测</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="mobile-note">移动端可横向滑动查看完整矩阵。</p>
+          </div>
+
+          <div class="section-gap">
+            <details open>
+              <summary>
+                <span>关键风险证据 · gpt-5.4</span>
+                <span class="chip warn">2 warnings</span>
+                <span class="mono">details</span>
+              </summary>
+              <div class="evidence-body">
+                <div class="evidence-row">
+                  <span class="chip warn">warn</span>
+                  <span>stability_repeat · 重复请求存在轻微漂移，当前套件未覆盖更长时间窗。</span>
+                  <span class="latency mono">--ms</span>
+                </div>
+                <div class="evidence-row">
+                  <span class="chip warn">warn</span>
+                  <span>latency_profile · P95 延迟偏高，建议结合业务超时阈值复测。</span>
+                  <span class="latency mono">2531ms</span>
+                </div>
+              </div>
+            </details>
+            <details>
+              <summary>
+                <span>全部通过项 · 默认收起</span>
+                <span class="chip ok">31 pass</span>
+                <span class="mono">expand</span>
+              </summary>
+              <div class="evidence-body">
+                <div class="evidence-row">
+                  <span class="chip ok">pass</span>
+                  <span>models · 目标模型出现在模型目录中。</span>
+                  <span class="latency mono">--ms</span>
+                </div>
+                <div class="evidence-row">
+                  <span class="chip ok">pass</span>
+                  <span>json_mode · JSON object 响应可解析。</span>
+                  <span class="latency mono">2171ms</span>
+                </div>
+                <div class="evidence-row">
+                  <span class="chip ok">pass</span>
+                  <span>tool_calling · function calling 参数结构符合预期。</span>
+                  <span class="latency mono">2304ms</span>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <aside class="rail">
+      <article class="panel status-card">
+        <div class="status-title">
+          <div>
+            <h2>运行驾驶舱</h2>
+            <p class="hint">实时展示当前阶段，而不是把所有日志直接堆到结果区。</p>
+          </div>
+          <span class="chip info">live</span>
+        </div>
+        <div class="dial">
+          <div>
+            <strong>68</strong>
+            <span>percent</span>
+          </div>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span>当前模型</span><b class="mono">gpt-5.4</b></div>
+          <div class="metric"><span>当前维度</span><b>稳定性</b></div>
+          <div class="metric"><span>请求进度</span><b>71 / 105</b></div>
+          <div class="metric"><span>预计剩余</span><b>3m 40s</b></div>
+        </div>
+        <div class="live-list">
+          <div class="live-item"><span class="dot ok"></span><span>协议兼容完成</span><span class="mono">100</span></div>
+          <div class="live-item"><span class="dot ok"></span><span>工具调用完成</span><span class="mono">100</span></div>
+          <div class="live-item"><span class="dot warn"></span><span>稳定性出现警告</span><span class="mono">75</span></div>
+          <div class="live-item"><span class="dot info"></span><span>正在写入天梯候选</span><span class="mono">hash</span></div>
+        </div>
+      </article>
+
+      <article class="panel status-card">
+        <div class="status-title">
+          <div>
+            <h2>天梯收集范围</h2>
+            <p class="hint">不再让用户选择是否入榜，而是默认收集可公开的评估摘要。</p>
+          </div>
+        </div>
+        <div class="live-list">
+          <div class="live-item"><span class="dot ok"></span><span>relay host / rootPath</span><span class="chip ok">collect</span></div>
+          <div class="live-item"><span class="dot ok"></span><span>协议、模型摘要、六维分数</span><span class="chip ok">collect</span></div>
+          <div class="live-item"><span class="dot ok"></span><span>runId、时间戳、公开详情页</span><span class="chip ok">collect</span></div>
+          <div class="live-item"><span class="dot warn"></span><span>API Key、Authorization、请求正文原文</span><span class="chip bad">never</span></div>
+        </div>
+      </article>
+    </aside>
+  </main>
+</body>
+</html>

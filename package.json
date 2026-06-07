@@ -1,0 +1,37 @@
+{
+  "name": "relay-check",
+  "version": "0.1.0",
+  "description": "Relay compatibility checker for OpenAI and Anthropic-compatible endpoints.",
+  "type": "module",
+  "bin": {
+    "relay-check": "./dist/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/index.ts",
+    "test": "vitest run",
+    "web": "tsx src/index.ts web"
+  },
+  "keywords": [
+    "relay",
+    "openai",
+    "compatibility",
+    "cli"
+  ],
+  "license": "MIT",
+  "packageManager": "pnpm@10.25.0",
+  "dependencies": {
+    "@inquirer/prompts": "^7.8.4",
+    "commander": "^14.0.0",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.1",
+    "tsx": "^4.20.6",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

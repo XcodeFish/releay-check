@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+reports/
+.relay-check/
+.codebuddy/
+.workbuddy/
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store

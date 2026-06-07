@@ -1,0 +1,2725 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>relay-check · 控制台 v3</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ============================================================
+       0. Design tokens (深色 · 高级感)
+       ============================================================ */
+    :root {
+      --bg-0:  #07090d;
+      --bg-1:  #0c0f15;
+      --bg-2:  rgba(19, 23, 32, 0.72);
+      --bg-3:  rgba(26, 31, 43, 0.86);
+      --bg-glass: rgba(12, 15, 21, 0.55);
+
+      --line:        #1f2632;
+      --line-strong: #2c3543;
+      --hairline:    rgba(255,255,255,.04);
+      --hairline-up: rgba(255,255,255,.08);
+
+      --ink:    #f5f7fa;
+      --text:   #c8d0dd;
+      --muted:  #8089a0;
+      --faint:  #5a6378;
+
+      --primary:       #00d488;
+      --primary-deep:  #00a368;
+      --primary-ink:   #001a10;
+      --accent:        #a78bfa;
+      --accent-2:      #5eead4;
+      --accent-3:      #f0abfc;
+
+      --ok:    #00d488;
+      --warn:  #fbbf24;
+      --bad:   #fb7185;
+      --info:  #5eead4;
+
+      --r-sm: 8px;
+      --r:    12px;
+      --r-lg: 18px;
+      --r-xl: 24px;
+      --r-2xl: 32px;
+
+      --shadow-1: 0 1px 0 rgba(255,255,255,.04), 0 4px 14px rgba(0,0,0,.36);
+      --shadow-2: 0 1px 0 rgba(255,255,255,.06), 0 12px 40px rgba(0,0,0,.5);
+      --shadow-3: 0 24px 64px rgba(0,0,0,.7);
+      --shadow-glow: 0 0 0 1px rgba(0,212,136,.2), 0 12px 48px rgba(0,212,136,.12);
+
+      --ease: cubic-bezier(.2,.7,.2,1);
+      --dur:  180ms;
+      --dur-slow: 320ms;
+
+      --sidebar-w: 248px;
+      --topbar-h:  60px;
+    }
+
+    /* ============================================================
+       1. Base
+       ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      color: var(--text);
+      background: var(--bg-0);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      font-feature-settings: "cv11", "ss01";
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .mono, code, kbd, .num {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "calt" 0, "ss01" 0;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { background: none; border: 0; cursor: pointer; padding: 0; }
+    a { color: inherit; text-decoration: none; }
+    h1, h2, h3, h4 { margin: 0; color: var(--ink); letter-spacing: -.02em; font-weight: 700; }
+    :focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+    ::selection { background: rgba(0,212,136,.3); color: var(--primary-ink); }
+    .sr {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+    }
+
+    /* ============================================================
+       2. Background layers (mesh + grid + canvas)
+       ============================================================ */
+    .bg {
+      position: fixed; inset: 0; z-index: -3; pointer-events: none;
+      background:
+        radial-gradient(900px 500px at 10% -10%, rgba(0,212,136,.14), transparent 60%),
+        radial-gradient(700px 400px at 90% 0%,  rgba(167,139,250,.10), transparent 60%),
+        radial-gradient(800px 600px at 50% 110%, rgba(94,234,212,.08), transparent 70%),
+        radial-gradient(600px 400px at 100% 100%, rgba(240,171,252,.06), transparent 70%),
+        var(--bg-0);
+    }
+    .bg-grid {
+      position: fixed; inset: 0; z-index: -2; pointer-events: none;
+      background-image:
+        linear-gradient(to right, var(--hairline) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--hairline) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse at center, #000 30%, transparent 100%);
+    }
+    .bg-canvas {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      opacity: .9;
+    }
+    .bg-canvas.is-hidden { display: none; }
+
+    /* ============================================================
+       3. App shell (sidebar + main)
+       ============================================================ */
+    .app {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      min-height: 100vh;
+      width: 100%;
+      max-width: 100%;
+    }
+
+    /* —— Sidebar —— */
+    .sidebar {
+      position: sticky; top: 0; align-self: start;
+      height: 100vh;
+      border-right: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(12,15,21,.85), rgba(7,9,13,.85));
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      display: flex; flex-direction: column;
+      z-index: 10;
+    }
+    .sidebar-head {
+      padding: 18px 18px 14px;
+      display: grid; gap: 14px;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .brand-mark {
+      width: 36px; height: 36px;
+      display: grid; place-items: center;
+      border-radius: 10px;
+      color: var(--primary-ink); font-weight: 800; font-size: 18px;
+      background: linear-gradient(135deg, #5eead4 0%, var(--primary) 60%, var(--accent) 120%);
+      box-shadow: 0 8px 24px rgba(0,212,136,.28), inset 0 1px 0 rgba(255,255,255,.3);
+      position: relative;
+    }
+    .brand-mark::after {
+      content: ""; position: absolute; inset: 0;
+      border-radius: inherit; padding: 1px;
+      background: linear-gradient(135deg, rgba(255,255,255,.4), transparent);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+    .brand-text { display: grid; }
+    .brand-text strong { color: var(--ink); font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+    .brand-text span { color: var(--muted); font-size: 11px; margin-top: 1px; }
+
+    .cmd-trigger {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      height: 36px; padding: 0 10px 0 12px;
+      border: 1px solid var(--line);
+      background: var(--bg-1);
+      border-radius: 10px;
+      color: var(--muted);
+      font-size: 12.5px;
+      transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+    }
+    .cmd-trigger:hover { border-color: var(--line-strong); color: var(--text); }
+    .cmd-trigger .hint { display: inline-flex; align-items: center; gap: 3px; }
+    .cmd-trigger .hint kbd { font-size: 10.5px; padding: 1px 5px; }
+
+    .nav {
+      padding: 4px 10px;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .nav-label {
+      padding: 14px 12px 6px;
+      color: var(--faint); font-size: 10.5px; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase;
+    }
+    .nav-item {
+      display: flex; align-items: center; gap: 11px;
+      height: 36px; padding: 0 12px;
+      border-radius: 9px;
+      color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer;
+      transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+      position: relative;
+    }
+    .nav-item:hover { background: var(--bg-1); color: var(--ink); }
+    .nav-item[aria-current="page"] {
+      background: linear-gradient(90deg, rgba(0,212,136,.10), rgba(0,212,136,0));
+      color: var(--ink); font-weight: 600;
+    }
+    .nav-item[aria-current="page"]::before {
+      content: ""; position: absolute; left: -10px; top: 50%; transform: translateY(-50%);
+      width: 3px; height: 18px;
+      background: linear-gradient(180deg, var(--primary), var(--accent));
+      border-radius: 0 3px 3px 0;
+    }
+    .nav-item .ico {
+      width: 16px; height: 16px; color: var(--muted);
+      display: grid; place-items: center; flex: none;
+    }
+    .nav-item[aria-current="page"] .ico { color: var(--primary); }
+    .nav-item .badge {
+      margin-left: auto; min-height: 18px; padding: 0 6px;
+      border-radius: 999px; background: var(--bg-2); color: var(--muted);
+      font: 600 10.5px/18px "JetBrains Mono", monospace;
+    }
+
+    .sidebar-foot {
+      margin-top: auto; padding: 14px 14px 18px;
+      border-top: 1px solid var(--line);
+      display: grid; gap: 10px;
+    }
+    .status-pill {
+      display: flex; align-items: center; gap: 8px;
+      font: 500 11.5px/1 "JetBrains Mono", monospace; color: var(--muted);
+    }
+    .status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(0,212,136,.16); }
+    .status-pill .dot.is-amber { background: var(--warn); box-shadow: 0 0 0 3px rgba(251,191,36,.18); }
+    .status-pill .dot.is-red { background: var(--bad); box-shadow: 0 0 0 3px rgba(251,113,133,.18); }
+    .ver { color: var(--faint); font: 500 11px/1 "JetBrains Mono", monospace; }
+
+    /* —— Main —— */
+    .main {
+      min-width: 0;
+      width: 100%;
+      display: flex; flex-direction: column;
+      align-items: stretch;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 5;
+      height: var(--topbar-h);
+      border-bottom: 1px solid var(--line);
+      background: rgba(7,9,13,.6);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 0 28px;
+    }
+    .crumbs {
+      display: flex; align-items: center; gap: 8px;
+      color: var(--muted); font: 500 12.5px/1 "JetBrains Mono", monospace;
+    }
+    .crumbs strong { color: var(--ink); font-weight: 600; }
+    .crumbs .sep { color: var(--faint); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+
+    .content {
+      padding: 28px;
+      width: 100%;
+      max-width: 1480px;
+      flex: 1;
+      box-sizing: border-box;
+    }
+    /* Always make the content area fill the available 1fr column.
+       Cap with 1480 only when the viewport is wide enough to actually fit it. */
+    @media (min-width: 1560px) {
+      .content { max-width: 1480px; }
+    }
+    @media (max-width: 1559px) {
+      .content { max-width: 100%; }
+    }
+
+    /* ============================================================
+       4. Route sections
+       ============================================================ */
+    [data-route] { display: none; animation: routeIn 220ms var(--ease) both; }
+    [data-route].is-active { display: block; }
+    @keyframes routeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ============================================================
+       5. Card / Glass / Sheen
+       ============================================================ */
+    .card {
+      position: relative;
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-xl);
+      box-shadow: var(--shadow-1), inset 0 1px 0 var(--hairline-up);
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      overflow: hidden;
+    }
+    .card-pad { padding: 22px; }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 16px 22px; border-bottom: 1px solid var(--line);
+    }
+    .card-head h2 { font-size: 14px; }
+    .card-head .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+    /* Sheen / 流光扫光 */
+    .sheen { position: relative; isolation: isolate; }
+    .sheen::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      border-radius: inherit; padding: 1px;
+      background: linear-gradient(115deg,
+        transparent 30%,
+        rgba(0,212,136,.55) 45%,
+        rgba(167,139,250,.55) 55%,
+        transparent 70%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      background-size: 250% 250%;
+      background-position: 100% 100%;
+      opacity: 0;
+      transition: opacity 320ms var(--ease), background-position 800ms var(--ease);
+      z-index: 1;
+    }
+    .sheen:hover::after, .sheen.is-sheen::after {
+      opacity: 1;
+      background-position: 0% 0%;
+    }
+
+    /* ============================================================
+       6. Button system
+       ============================================================ */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 36px; padding: 0 14px;
+      border-radius: 10px; border: 1px solid transparent;
+      font-size: 13px; font-weight: 600;
+      cursor: pointer;
+      transition: transform var(--dur) var(--ease), background var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
+      position: relative; overflow: hidden;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: .42; cursor: not-allowed; transform: none !important; }
+    .btn .kbd-hint {
+      font: 600 10.5px/1 "JetBrains Mono", monospace;
+      padding: 1px 5px; border-radius: 4px;
+      background: rgba(0,0,0,.18);
+      margin-left: 4px; opacity: .8;
+    }
+    .btn--primary {
+      color: var(--primary-ink);
+      background: linear-gradient(180deg, #00d488 0%, #00b56f 100%);
+      border-color: rgba(255,255,255,.08);
+      box-shadow: 0 8px 24px rgba(0,212,136,.28), inset 0 1px 0 rgba(255,255,255,.3);
+    }
+    .btn--primary::before {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%);
+      transform: translateX(-100%);
+      transition: transform 700ms var(--ease);
+    }
+    .btn--primary:hover::before { transform: translateX(100%); }
+    .btn--secondary {
+      color: var(--ink);
+      background: rgba(255,255,255,.06);
+      border-color: var(--line-strong);
+    }
+    .btn--secondary:hover { background: rgba(255,255,255,.1); }
+    .btn--ghost {
+      color: var(--text);
+      background: transparent;
+      border-color: var(--line);
+    }
+    .btn--ghost:hover { background: var(--bg-1); border-color: var(--line-strong); }
+    .btn--danger { color: #fff; background: var(--bad); border-color: transparent; }
+    .btn--sm { min-height: 30px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; }
+    .btn--icon { min-width: 36px; min-height: 36px; padding: 0; border-radius: 10px; }
+
+    /* ============================================================
+       7. Chip / pill / dot
+       ============================================================ */
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      min-height: 22px; padding: 0 9px;
+      border-radius: 999px;
+      font: 600 11.5px/1 "JetBrains Mono", monospace; letter-spacing: .01em;
+      background: rgba(255,255,255,.05);
+      color: var(--muted);
+      border: 1px solid transparent;
+    }
+    .chip--ok    { color: var(--ok);   background: rgba(0,212,136,.10);   border-color: rgba(0,212,136,.22); }
+    .chip--warn  { color: var(--warn); background: rgba(251,191,36,.10);  border-color: rgba(251,191,36,.24); }
+    .chip--bad   { color: var(--bad);  background: rgba(251,113,133,.10); border-color: rgba(251,113,133,.24); }
+    .chip--info  { color: var(--info); background: rgba(94,234,212,.10);  border-color: rgba(94,234,212,.24); }
+    .chip--purple{ color: var(--accent); background: rgba(167,139,250,.10); border-color: rgba(167,139,250,.24); }
+    .chip--neutral{ color: var(--text); background: rgba(255,255,255,.05); border-color: var(--line); }
+
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+    .dot--ok    { background: var(--ok);   box-shadow: 0 0 0 3px rgba(0,212,136,.16); }
+    .dot--warn  { background: var(--warn); box-shadow: 0 0 0 3px rgba(251,191,36,.18); }
+    .dot--bad   { background: var(--bad);  box-shadow: 0 0 0 3px rgba(251,113,133,.18); }
+    .dot--pulse { animation: pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+    /* ============================================================
+       8. Inputs / segmented
+       ============================================================ */
+    .field { display: grid; gap: 6px; }
+    .field-label {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font: 600 12px/1.4 "Inter", sans-serif; color: var(--text);
+    }
+    .field-label .hint { color: var(--muted); font-weight: 500; }
+    .input-wrap {
+      display: flex; align-items: center; gap: 8px;
+      min-height: 40px; padding: 0 12px;
+      background: var(--bg-1);
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .input-wrap:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(0,212,136,.18); }
+    .input-wrap .prefix { color: var(--muted); font: 500 12px "JetBrains Mono", monospace; }
+    .input-wrap input {
+      flex: 1; min-width: 0; border: 0; outline: none; padding: 9px 0;
+      background: transparent; color: var(--ink);
+      font: 500 13.5px "JetBrains Mono", monospace;
+    }
+    .input-wrap .trailing { display: inline-flex; gap: 4px; }
+
+    .segmented {
+      display: inline-flex; gap: 2px; padding: 3px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1);
+    }
+    .segmented button {
+      min-height: 28px; padding: 0 11px;
+      border-radius: 7px;
+      color: var(--muted); font: 600 12px "Inter", sans-serif;
+    }
+    .segmented button:hover { color: var(--text); }
+    .segmented button[aria-selected="true"] {
+      color: var(--primary-ink);
+      background: var(--primary);
+      box-shadow: 0 4px 10px rgba(0,212,136,.24);
+    }
+    .segmented button[disabled] { opacity: .35; cursor: not-allowed; }
+
+    kbd {
+      display: inline-block; min-width: 16px; padding: 1px 5px;
+      border: 1px solid var(--line-strong);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      background: var(--bg-1);
+      font: 600 10.5px/1 "JetBrains Mono", monospace;
+      color: var(--muted);
+    }
+
+    /* ============================================================
+       9. Overview route
+       ============================================================ */
+    .overview-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 18px;
+    }
+
+    /* Recommended card */
+    .reco {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 24px; align-items: center;
+      padding: 26px 28px;
+    }
+    .reco-tag {
+      display: inline-flex; align-items: center; gap: 6px;
+      font: 700 10.5px/1 "JetBrains Mono", monospace;
+      color: var(--primary); letter-spacing: .14em;
+    }
+    .reco-tag .dot { background: var(--primary); box-shadow: 0 0 0 3px rgba(0,212,136,.2); }
+    .reco-model {
+      display: flex; align-items: baseline; gap: 8px; margin-top: 6px;
+    }
+    .reco-model h1 { font-size: 32px; line-height: 1.1; }
+    .reco-model .sub { color: var(--muted); font: 500 12px "JetBrains Mono", monospace; }
+    .reco-verdict {
+      margin-top: 8px; max-width: 56ch;
+      color: var(--text); font-size: 13.5px; line-height: 1.6;
+    }
+    .reco-bars { display: grid; grid-template-columns: repeat(4, max-content) 1fr; gap: 18px; }
+    .reco-stat { display: grid; gap: 4px; min-width: 64px; }
+    .reco-stat b { font: 700 22px/1 "JetBrains Mono", monospace; color: var(--ink); letter-spacing: -.02em; }
+    .reco-stat span { font: 500 10.5px/1 "JetBrains Mono", monospace; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+    .reco-cta { display: flex; flex-direction: column; gap: 8px; }
+
+    /* Score ring */
+    .ring { position: relative; width: 132px; height: 132px; }
+    .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .ring circle { fill: none; stroke-linecap: round; }
+    .ring .ring-track { stroke: var(--line); stroke-width: 8; }
+    .ring .ring-fill {
+      stroke: url(#ring-grad); stroke-width: 8;
+      transition: stroke-dashoffset 1.2s var(--ease);
+      filter: drop-shadow(0 0 8px rgba(0,212,136,.4));
+    }
+    .ring-center {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px;
+    }
+    .ring-center b {
+      font: 800 38px/1 "JetBrains Mono", monospace;
+      color: var(--ink); letter-spacing: -.04em;
+    }
+    .ring-center span { color: var(--muted); font: 600 10.5px/1 "JetBrains Mono", monospace; letter-spacing: .12em; }
+
+    /* Metrics row */
+    .metric-row {
+      display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px;
+    }
+    .metric {
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--bg-1);
+    }
+    .metric b {
+      display: block; font: 800 24px/1 "JetBrains Mono", monospace; color: var(--ink);
+      letter-spacing: -.02em;
+    }
+    .metric .label {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 8px; color: var(--muted); font: 500 11px/1.4 "JetBrains Mono", monospace;
+      letter-spacing: .04em; text-transform: uppercase;
+    }
+    .metric .label .dot { width: 6px; height: 6px; }
+
+    /* Hero header */
+    .hero-head {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 18px;
+      margin-bottom: 22px;
+    }
+    .hero-eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 10px; border-radius: 999px;
+      background: rgba(0,212,136,.08);
+      border: 1px solid rgba(0,212,136,.24);
+      color: var(--primary);
+      font: 700 11.5px/1 "JetBrains Mono", monospace; letter-spacing: .12em;
+    }
+    .hero-eyebrow .dot { background: var(--primary); box-shadow: 0 0 0 3px rgba(0,212,136,.18); animation: pulse 1.6s ease-in-out infinite; }
+    .hero h1 {
+      font-size: clamp(34px, 4.4vw, 52px);
+      line-height: 1.04; letter-spacing: -.035em;
+      margin-top: 14px;
+      max-width: 16ch;
+    }
+    .hero h1 em { font-style: normal; background: linear-gradient(120deg, var(--primary), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p { color: var(--text); font-size: 15px; line-height: 1.65; margin: 14px 0 0; max-width: 56ch; }
+
+    /* Insight list */
+    .insights { display: grid; gap: 10px; }
+    .insight {
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      background: var(--bg-1);
+      display: grid; grid-template-columns: 24px 1fr; gap: 12px;
+      align-items: start;
+    }
+    .insight .ic {
+      width: 24px; height: 24px; border-radius: 6px;
+      display: grid; place-items: center;
+      font: 700 12px/1 "JetBrains Mono", monospace;
+    }
+    .insight--good .ic { background: rgba(0,212,136,.14); color: var(--primary); }
+    .insight--warn .ic { background: rgba(251,191,36,.14); color: var(--warn); }
+    .insight--bad  .ic { background: rgba(251,113,133,.14); color: var(--bad); }
+    .insight--info .ic { background: rgba(94,234,212,.14); color: var(--info); }
+    .insight h3 { font-size: 13.5px; }
+    .insight p { margin: 4px 0 0; color: var(--text); font-size: 12.5px; line-height: 1.6; }
+
+    /* Radar */
+    .radar-wrap { display: grid; place-items: center; padding: 10px 0 4px; }
+    .radar { width: 220px; height: 220px; }
+    .radar .grid-poly { fill: none; stroke: var(--line); stroke-width: 1; }
+    .radar .axis { stroke: var(--line); stroke-width: 1; }
+    .radar .data-poly {
+      fill: url(#radar-grad);
+      stroke: var(--primary); stroke-width: 1.5; stroke-linejoin: round;
+      transition: opacity var(--dur) var(--ease);
+      filter: drop-shadow(0 0 8px rgba(0,212,136,.3));
+    }
+    .radar .vertex { fill: var(--primary); transition: r var(--dur) var(--ease); }
+    .radar .vertex:hover { r: 6; }
+    .radar .label-text {
+      fill: var(--muted);
+      font: 600 10.5px "JetBrains Mono", monospace; letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .radar .value-text { fill: var(--ink); font: 700 11px "JetBrains Mono", monospace; }
+
+    /* ============================================================
+       10. Workbench route
+       ============================================================ */
+    .workbench-grid {
+      display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 18px;
+    }
+    .workbench-side { display: grid; gap: 14px; align-content: start; }
+
+    .site-grid { display: grid; gap: 12px; }
+    .site-grid--compare { grid-template-columns: 1fr 1fr; }
+    .site-card {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--bg-1);
+    }
+    .site-card.is-primary {
+      border-color: rgba(0,212,136,.32);
+      background: linear-gradient(180deg, rgba(0,212,136,.05), var(--bg-1));
+    }
+    .site-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px;
+    }
+    .site-card-head strong { color: var(--ink); font-size: 13px; }
+    .site-card-fields { display: grid; gap: 10px; }
+
+    .stepper {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      padding: 14px 0;
+    }
+    .step {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--line); border-radius: 9px;
+      background: var(--bg-1);
+      font: 600 12px/1.2 "Inter", sans-serif; color: var(--muted);
+    }
+    .step .n {
+      width: 18px; height: 18px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: var(--bg-2); color: var(--muted);
+      font: 700 10.5px/1 "JetBrains Mono", monospace;
+      flex: none;
+    }
+    .step.is-current { color: var(--ink); border-color: var(--line-strong); }
+    .step.is-current .n { background: var(--ink); color: var(--bg-0); }
+    .step.is-done    { color: var(--primary); border-color: rgba(0,212,136,.3); background: rgba(0,212,136,.06); }
+    .step.is-done .n { background: var(--primary); color: var(--primary-ink); }
+    .step.is-done .n::before { content: "✓"; }
+    .step.is-done .n span { display: none; }
+
+    .safe-note {
+      color: var(--muted); font-size: 12.5px; line-height: 1.6; max-width: 56ch;
+    }
+    .actions-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap;
+    }
+    .toggle {
+      display: inline-flex; align-items: center; gap: 8px;
+      font: 500 12.5px "Inter", sans-serif; color: var(--text);
+    }
+    .toggle input { accent-color: var(--primary); }
+
+    .shortcuts-strip {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      padding: 10px 14px; background: var(--bg-1);
+      border: 1px solid var(--line); border-radius: 10px;
+      font: 500 11.5px/1 "JetBrains Mono", monospace; color: var(--muted);
+    }
+    .shortcuts-strip span { display: inline-flex; align-items: center; gap: 6px; }
+    .shortcuts-strip b { color: var(--ink); font-weight: 600; }
+
+    /* ============================================================
+       11. Models table
+       ============================================================ */
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--line);
+    }
+    .toolbar .left, .toolbar .right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search { width: min(280px, 100%); }
+
+    .table-wrap { overflow: auto; }
+    table { width: 100%; min-width: 920px; border-collapse: collapse; }
+    th, td {
+      padding: 12px 14px; text-align: left; vertical-align: middle;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    th {
+      position: sticky; top: 0; z-index: 1;
+      background: var(--bg-1);
+      color: var(--muted);
+      font: 700 10.5px/1 "JetBrains Mono", monospace; letter-spacing: .1em; text-transform: uppercase;
+      user-select: none;
+    }
+    th button.sort {
+      display: inline-flex; align-items: center; gap: 4px;
+      color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit;
+    }
+    th button.sort:hover { color: var(--ink); }
+    th button.sort .arrow { opacity: .35; font-size: 10px; }
+    th button.sort[aria-sort="ascending"] .arrow,
+    th button.sort[aria-sort="descending"] .arrow { opacity: 1; color: var(--primary); }
+    tbody tr { transition: background var(--dur) var(--ease); }
+    tbody tr:hover { background: rgba(0,212,136,.04); }
+    tbody tr.is-selected { background: rgba(0,212,136,.06); }
+    .model-id { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font: 700 12.5px "JetBrains Mono", monospace; }
+    .model-id .rank { color: var(--muted); font: 600 10.5px "JetBrains Mono", monospace; }
+
+    .mini-ring { width: 44px; height: 44px; position: relative; display: inline-grid; place-items: center; }
+    .mini-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .mini-ring circle { fill: none; stroke-width: 4; stroke-linecap: round; }
+    .mini-ring .trk { stroke: var(--line); }
+    .mini-ring .fl { stroke: url(#mini-grad); transition: stroke-dashoffset 1s var(--ease); }
+    .mini-ring .val { position: absolute; font: 700 11px/1 "JetBrains Mono", monospace; color: var(--ink); }
+
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+
+    .bar-mini { display: inline-flex; align-items: center; gap: 8px; }
+    .bar-mini-track { width: 60px; height: 4px; border-radius: 999px; background: var(--bg-2); overflow: hidden; }
+    .bar-mini-fill { display: block; height: 100%; border-radius: inherit; }
+    .bar-mini-val { font: 600 11px/1 "JetBrains Mono", monospace; color: var(--ink); }
+    .bar--high .bar-mini-fill { background: var(--ok); }
+    .bar--mid  .bar-mini-fill { background: var(--warn); }
+    .bar--low  .bar-mini-fill { background: var(--bad); }
+
+    .latency {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding-left: 8px; border-left: 2px solid var(--ok);
+      font: 600 12px/1 "JetBrains Mono", monospace; color: var(--ink);
+    }
+    .latency--mid { border-color: var(--warn); }
+    .latency--low { border-color: var(--bad); }
+
+    /* ============================================================
+       12. Matrix route
+       ============================================================ */
+    .live-strip {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 14px;
+      background: linear-gradient(90deg, rgba(0,212,136,.10), rgba(94,234,212,.04));
+      border: 1px solid rgba(0,212,136,.3);
+      border-radius: 10px;
+      font: 500 12.5px/1 "JetBrains Mono", monospace; color: var(--text);
+      margin-bottom: 14px;
+    }
+    .live-strip b { color: var(--ink); font-weight: 600; }
+    .live-strip .progress { flex: 1; height: 6px; border-radius: 999px; background: rgba(0,212,136,.16); overflow: hidden; position: relative; }
+    .live-strip .progress > span {
+      display: block; height: 100%;
+      background: linear-gradient(90deg, var(--primary), var(--accent-2));
+      background-size: 200% 100%;
+      animation: barSheen 1.2s linear infinite;
+      transition: width 200ms var(--ease);
+      border-radius: inherit;
+    }
+    @keyframes barSheen { to { background-position: -200% 0; } }
+    .live-strip .cancel { color: var(--bad); }
+
+    .matrix-grid {
+      display: grid; gap: 6px; min-width: 840px;
+    }
+    .matrix-head, .matrix-row {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.1fr) repeat(7, minmax(78px, 1fr));
+      gap: 6px;
+    }
+    .matrix-head {
+      color: var(--muted);
+      font: 700 10.5px/1 "JetBrains Mono", monospace; letter-spacing: .1em; text-transform: uppercase;
+      padding: 0 4px;
+    }
+    .matrix-row {
+      padding: 6px;
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      background: var(--bg-1);
+      align-items: stretch;
+    }
+    .matrix-row .label {
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 10px;
+      color: var(--ink);
+      font: 600 12.5px "JetBrains Mono", monospace;
+    }
+    .matrix-row .label .rank { color: var(--muted); }
+    .cell {
+      position: relative;
+      min-height: 38px;
+      display: grid; place-items: center;
+      border-radius: 8px;
+      background: var(--bg-2);
+      color: var(--muted);
+      font: 700 14px/1 "JetBrains Mono", monospace;
+      cursor: pointer;
+      transition: transform var(--dur) var(--ease), background var(--dur) var(--ease);
+    }
+    .cell:hover { transform: translateY(-1px); }
+    .cell[data-state="pass"]    { background: rgba(0,212,136,.14);  color: var(--primary); }
+    .cell[data-state="warn"]    { background: rgba(251,191,36,.12);  color: var(--warn); }
+    .cell[data-state="fail"]    { background: rgba(251,113,133,.12); color: var(--bad); }
+    .cell[data-state="running"] { color: var(--primary); background: rgba(0,212,136,.08); }
+    .cell[data-state="running"]::after {
+      content: ""; width: 14px; height: 14px;
+      border: 2px solid var(--primary);
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(1turn); } }
+
+    .matrix-empty {
+      padding: 36px; text-align: center; color: var(--muted);
+      border: 1px dashed var(--line-strong); border-radius: var(--r);
+      background: var(--bg-1);
+    }
+
+    /* Cell tooltip */
+    .tip {
+      position: fixed; z-index: 100;
+      padding: 8px 10px;
+      background: var(--bg-3);
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      box-shadow: var(--shadow-2);
+      font: 500 12px/1.4 "JetBrains Mono", monospace;
+      color: var(--text);
+      max-width: 280px;
+      pointer-events: none;
+      opacity: 0; transform: translateY(4px);
+      transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+    }
+    .tip.is-shown { opacity: 1; transform: translateY(0); }
+    .tip b { color: var(--ink); font-weight: 600; }
+    .tip .tip-row { display: flex; justify-content: space-between; gap: 12px; }
+    .tip .tip-row + .tip-row { margin-top: 3px; }
+
+    /* ============================================================
+       13. Drawer / Command palette / Toast
+       ============================================================ */
+    .scrim {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(7,9,13,.66);
+      backdrop-filter: blur(4px);
+      opacity: 0; pointer-events: none;
+      transition: opacity var(--dur) var(--ease);
+    }
+    .scrim.is-open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed; top: 0; right: 0; z-index: 50;
+      width: min(540px, 100vw); height: 100vh;
+      background: var(--bg-1);
+      border-left: 1px solid var(--line);
+      box-shadow: var(--shadow-3);
+      transform: translateX(100%);
+      transition: transform 240ms var(--ease);
+      display: flex; flex-direction: column;
+    }
+    .drawer.is-open { transform: translateX(0); }
+    .drawer-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding: 16px 18px; border-bottom: 1px solid var(--line);
+    }
+    .drawer-head h2 { margin: 0; font-size: 14px; }
+    .drawer-head .sub { color: var(--muted); font: 500 11.5px "JetBrains Mono", monospace; margin-top: 4px; }
+    .drawer-body { padding: 18px; overflow: auto; flex: 1; }
+    .drawer .meta-grid {
+      display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin-bottom: 14px;
+      font: 500 12.5px/1.4 "JetBrains Mono", monospace;
+    }
+    .drawer .meta-grid dt { color: var(--muted); }
+    .drawer .meta-grid dd { margin: 0; color: var(--ink); font-weight: 600; }
+    .drawer pre {
+      margin: 0; padding: 14px; border-radius: 10px;
+      background: #04060a; color: #5eead4;
+      font: 500 11.5px/1.6 "JetBrains Mono", monospace;
+      white-space: pre-wrap; word-break: break-word;
+      border: 1px solid var(--line);
+    }
+    .drawer .timeline { margin-top: 14px; }
+    .drawer .timeline h3 { font: 700 11.5px/1 "JetBrains Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+    .drawer .timeline svg { width: 100%; height: 90px; }
+    .drawer .timeline .axis { stroke: var(--line); stroke-width: 1; }
+    .drawer .timeline .line { fill: none; stroke: url(#tip-grad); stroke-width: 1.5; }
+    .drawer .timeline .point { fill: var(--primary); }
+    .drawer .timeline .area { fill: url(#tip-area); }
+
+    /* Command palette */
+    .palette {
+      position: fixed; top: 14vh; left: 50%; z-index: 60;
+      width: min(620px, calc(100vw - 40px));
+      transform: translateX(-50%) scale(.98);
+      opacity: 0; pointer-events: none;
+      background: var(--bg-2);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-xl);
+      box-shadow: var(--shadow-3), 0 0 0 1px rgba(0,212,136,.12);
+      backdrop-filter: blur(24px) saturate(140%);
+      -webkit-backdrop-filter: blur(24px) saturate(140%);
+      transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+      display: flex; flex-direction: column;
+      max-height: 64vh;
+    }
+    .palette.is-open { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }
+    .palette-input {
+      display: flex; align-items: center; gap: 10px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .palette-input .prefix { color: var(--muted); font-size: 16px; }
+    .palette-input input {
+      flex: 1; min-width: 0; border: 0; outline: none; padding: 6px 0;
+      background: transparent; color: var(--ink);
+      font: 500 15px/1.4 "Inter", sans-serif;
+    }
+    .palette-input input::placeholder { color: var(--faint); }
+    .palette-list { padding: 6px; overflow: auto; }
+    .palette-group { padding: 4px; }
+    .palette-group-label {
+      padding: 8px 10px 4px;
+      color: var(--faint); font: 700 10px/1 "JetBrains Mono", monospace;
+      letter-spacing: .14em; text-transform: uppercase;
+    }
+    .palette-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: 8px;
+      color: var(--text); font-size: 13px; cursor: pointer;
+    }
+    .palette-item:hover, .palette-item[aria-selected="true"] {
+      background: var(--bg-3); color: var(--ink);
+    }
+    .palette-item .ic {
+      width: 22px; height: 22px; border-radius: 6px;
+      display: grid; place-items: center;
+      background: var(--bg-2); color: var(--muted);
+      font: 700 11px/1 "JetBrains Mono", monospace;
+    }
+    .palette-item mark { background: rgba(0,212,136,.18); color: var(--ink); padding: 0 2px; border-radius: 3px; }
+    .palette-item .right { margin-left: auto; color: var(--muted); font: 500 11px "JetBrains Mono", monospace; }
+    .palette-foot {
+      display: flex; align-items: center; gap: 14px;
+      padding: 8px 14px; border-top: 1px solid var(--line);
+      font: 500 11px/1 "JetBrains Mono", monospace; color: var(--faint);
+    }
+    .palette-foot span { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* Toast */
+    .toast-stack {
+      position: fixed; right: 20px; bottom: 20px; z-index: 60;
+      display: grid; gap: 10px; width: min(360px, calc(100vw - 40px));
+    }
+    .toast {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 12px 14px; border-radius: 12px;
+      background: var(--bg-2);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--shadow-2), inset 0 1px 0 var(--hairline-up);
+      backdrop-filter: blur(20px);
+      transform: translateY(8px); opacity: 0;
+      transition: transform 200ms var(--ease), opacity 200ms var(--ease);
+    }
+    .toast.is-shown { transform: translateY(0); opacity: 1; }
+    .toast .ic {
+      width: 24px; height: 24px; display: grid; place-items: center;
+      border-radius: 6px; flex: none;
+      font: 700 12px/1 "JetBrains Mono", monospace;
+    }
+    .toast--good .ic { background: rgba(0,212,136,.14); color: var(--primary); }
+    .toast--warn .ic { background: rgba(251,191,36,.14); color: var(--warn); }
+    .toast--bad  .ic { background: rgba(251,113,133,.14); color: var(--bad); }
+    .toast .text { display: grid; gap: 2px; min-width: 0; }
+    .toast strong { color: var(--ink); font-size: 13px; }
+    .toast span { color: var(--muted); font-size: 12px; }
+
+    /* ============================================================
+       14. Reports timeline
+       ============================================================ */
+    .timeline {
+      position: relative;
+      padding: 8px 0 8px 24px;
+    }
+    .timeline::before {
+      content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px;
+      width: 1px; background: var(--line);
+    }
+    .tl-item {
+      position: relative; padding: 0 0 18px 14px;
+    }
+    .tl-item::before {
+      content: ""; position: absolute; left: -22px; top: 6px;
+      width: 11px; height: 11px; border-radius: 50%;
+      background: var(--bg-0); border: 2px solid var(--line-strong);
+    }
+    .tl-item.is-ok::before    { border-color: var(--ok);   background: rgba(0,212,136,.18); }
+    .tl-item.is-warn::before  { border-color: var(--warn); background: rgba(251,191,36,.18); }
+    .tl-item.is-bad::before   { border-color: var(--bad);  background: rgba(251,113,133,.18); }
+    .tl-card {
+      padding: 14px 16px;
+      background: var(--bg-1);
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      display: grid; grid-template-columns: 1fr auto; gap: 12px;
+      align-items: center;
+      cursor: pointer;
+    }
+    .tl-card h3 { font-size: 13.5px; margin-bottom: 2px; }
+    .tl-card .meta { color: var(--muted); font: 500 11.5px "JetBrains Mono", monospace; }
+    .tl-card .right { display: flex; align-items: center; gap: 10px; }
+    .tl-card .score { font: 700 20px/1 "JetBrains Mono", monospace; color: var(--ink); }
+    .tl-detail {
+      max-height: 0; overflow: hidden;
+      transition: max-height 320ms var(--ease);
+      padding: 0 16px;
+      color: var(--text);
+      font: 500 12.5px/1.6 "JetBrains Mono", monospace;
+    }
+    .tl-item.is-open .tl-detail { max-height: 400px; padding: 12px 16px 16px; }
+    .tl-detail ul { margin: 6px 0 0; padding-left: 16px; color: var(--muted); }
+
+    /* ============================================================
+       14.5. Provider route
+       ============================================================ */
+    [data-provider-panel] { display: none; animation: routeIn 200ms var(--ease) both; }
+    [data-provider-panel].is-active { display: block; }
+    [data-provider-panel][hidden] { display: none; }
+
+    .prov-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) max-content minmax(180px, 1fr);
+      gap: 14px; align-items: center;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      background: var(--bg-1);
+      transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+    }
+    .prov-row:hover { background: var(--bg-2); border-color: var(--line-strong); }
+    .prov-row-name { color: var(--ink); font: 600 13.5px "Inter", sans-serif; }
+    .prov-row-status { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font: 500 12px "JetBrains Mono", monospace; }
+    .prov-row[data-tone="warn"] .prov-row-status { color: var(--warn); }
+    .prov-row[data-tone="bad"]  .prov-row-status { color: var(--bad); }
+    .prov-row-uptime { display: flex; justify-content: flex-end; }
+
+    .incident-item {
+      display: grid;
+      grid-template-columns: 130px 1fr max-content;
+      gap: 14px; align-items: start;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      background: var(--bg-1);
+      border-left: 3px solid var(--line-strong);
+    }
+    .incident-item.is-ok   { border-left-color: var(--ok); }
+    .incident-item.is-warn { border-left-color: var(--warn); }
+    .incident-item.is-bad  { border-left-color: var(--bad); }
+    .incident-time { color: var(--muted); font: 500 11.5px "JetBrains Mono", monospace; padding-top: 1px; }
+    .incident-title { color: var(--ink); font: 600 13.5px "Inter", sans-serif; }
+    .incident-desc { color: var(--text); font: 500 12.5px/1.55 "Inter", sans-serif; margin-top: 4px; }
+
+    /* ============================================================
+       15. Settings / FAQ
+       ============================================================ */
+    .faq-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .faq-card {
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      background: var(--bg-1);
+    }
+    .faq-card h3 { font-size: 13.5px; }
+    .faq-card p { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+
+    /* ============================================================
+       16. Responsive
+       ============================================================ */
+    /* 中等窗口：把两列网格先压成单列，避免卡片在 ~1200-1480px 区间被硬撑出滚动条或右侧空白。 */
+    @media (max-width: 1480px) {
+      .workbench-grid, .overview-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 1180px) {
+      .metric-row { grid-template-columns: repeat(2, 1fr); }
+      .reco { grid-template-columns: 1fr; }
+      .reco-cta { flex-direction: row; }
+    }
+    @media (max-width: 980px) {
+      .reco { grid-template-columns: auto 1fr; }
+      .reco-cta { grid-column: 1 / -1; flex-direction: row; }
+    }
+    @media (max-width: 820px) {
+      :root { --sidebar-w: 64px; }
+      .sidebar .brand-text, .sidebar .nav-label, .nav-item span:not(.ico):not(.badge),
+      .cmd-trigger span:not(.hint), .sidebar-foot .ver { display: none; }
+      .nav-item { justify-content: center; }
+      .cmd-trigger { justify-content: center; padding: 0; }
+      .content { padding: 18px; }
+      .topbar { padding: 0 18px; }
+      .faq-grid { grid-template-columns: 1fr; }
+      .reco { grid-template-columns: 1fr; }
+      .reco-cta { flex-direction: column; }
+    }
+    @media (max-width: 640px) {
+      :root { --sidebar-w: 0; }
+      .sidebar { display: none; }
+      .metric-row, .site-grid--compare, .stepper, .matrix-head, .matrix-row { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .001ms !important;
+        transition-duration: .001ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Reusable defs (gradients) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"  stop-color="#00d488"/>
+      <stop offset="60%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="mini-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"  stop-color="#00d488"/>
+      <stop offset="100%" stop-color="#5eead4"/>
+    </linearGradient>
+    <linearGradient id="claude-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"  stop-color="#fbbf24"/>
+      <stop offset="60%" stop-color="#f0abfc"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="radar-grad" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%"  stop-color="rgba(0,212,136,.45)"/>
+      <stop offset="100%" stop-color="rgba(167,139,250,.08)"/>
+    </radialGradient>
+    <linearGradient id="tip-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00d488"/>
+      <stop offset="100%" stop-color="#5eead4"/>
+    </linearGradient>
+    <linearGradient id="tip-area" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="rgba(0,212,136,.32)"/>
+      <stop offset="100%" stop-color="rgba(0,212,136,0)"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="bg" aria-hidden="true"></div>
+<div class="bg-grid" aria-hidden="true"></div>
+<canvas class="bg-canvas" id="bgCanvas" aria-hidden="true"></canvas>
+
+<div class="app">
+
+  <!-- ============================================================ Sidebar -->
+  <aside class="sidebar" aria-label="主导航">
+    <div class="sidebar-head">
+      <a class="brand" href="#overview">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <span class="brand-text">
+          <strong>relay-check</strong>
+          <span>中转 API 体检与择优</span>
+        </span>
+      </a>
+      <button class="cmd-trigger" id="cmdTrigger" aria-label="打开命令面板 (Ctrl+K)">
+        <span style="display:inline-flex;align-items:center;gap:8px">
+          <span style="color:var(--faint)">⌕</span>
+          <span>跳转 / 操作</span>
+        </span>
+        <span class="hint"><kbd>⌘</kbd><kbd>K</kbd></span>
+      </button>
+    </div>
+
+    <nav class="nav" id="navList">
+      <div class="nav-label">主面板</div>
+      <a class="nav-item" data-route-link="overview" aria-current="page">
+        <span class="ico" aria-hidden="true">▣</span>
+        <span>概览</span>
+        <span class="badge">94</span>
+      </a>
+      <a class="nav-item" data-route-link="workbench">
+        <span class="ico" aria-hidden="true">⌬</span>
+        <span>工作台</span>
+      </a>
+      <a class="nav-item" data-route-link="models">
+        <span class="ico" aria-hidden="true">◇</span>
+        <span>模型</span>
+        <span class="badge">3</span>
+      </a>
+      <a class="nav-item" data-route-link="matrix">
+        <span class="ico" aria-hidden="true">▦</span>
+        <span>运行矩阵</span>
+      </a>
+      <a class="nav-item" data-route-link="providers">
+        <span class="ico" aria-hidden="true">◉</span>
+        <span>Provider 状态</span>
+        <span class="badge" id="providerBadge">2</span>
+      </a>
+      <a class="nav-item" data-route-link="reports">
+        <span class="ico" aria-hidden="true">◷</span>
+        <span>报告</span>
+        <span class="badge">5</span>
+      </a>
+      <div class="nav-label">系统</div>
+      <a class="nav-item" data-route-link="settings">
+        <span class="ico" aria-hidden="true">⚙</span>
+        <span>设置</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="status-pill"><span class="dot" id="endpointDot"></span><span id="endpointText">endpoint: ok</span></div>
+      <div class="status-pill"><span class="dot dot--ok"></span><span>Key 仅在内存</span></div>
+      <div class="ver">v0.1.0 · build 2026.06.06</div>
+    </div>
+  </aside>
+
+  <!-- ============================================================ Main -->
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="当前位置">
+        <span>relay-check</span>
+        <span class="sep">/</span>
+        <strong id="crumbRoute">概览</strong>
+      </nav>
+      <div class="topbar-right">
+        <button class="btn btn--sm btn--ghost" id="topRun">▶ 开始检测<span class="kbd-hint">R</span></button>
+        <button class="btn btn--sm btn--icon btn--ghost" id="topHelp" aria-label="帮助">?</button>
+      </div>
+    </header>
+
+    <main class="content">
+
+      <!-- ============================================================ Route: OVERVIEW -->
+      <section data-route="overview" class="is-active" aria-label="概览">
+        <div class="hero-head">
+          <div>
+            <span class="hero-eyebrow"><span class="dot"></span>官方状态对照 + 中转站实测</span>
+            <h1>别只看模型名，<em>直接测</em> relay 到底靠不靠谱。</h1>
+            <p>填接口地址和 Key，自动识别协议、拉取模型目录、对照官方 API 状态，跑流式 / 工具调用 / JSON Schema / 稳定性等关键能力。</p>
+          </div>
+        </div>
+
+        <div class="overview-grid">
+          <!-- LEFT -->
+          <div style="display:grid; gap:18px; min-width:0">
+            <!-- Recommended -->
+            <article class="card sheen reco">
+              <div style="display:grid; gap:8px">
+                <span class="reco-tag"><span class="dot"></span>RECOMMENDED</span>
+                <div class="reco-model">
+                  <h1>gpt-4.1</h1>
+                  <span class="sub">·  OpenAI-like</span>
+                </div>
+                <p class="reco-verdict">"协议与基础能力表现稳定，工具调用可靠；延迟控制在 200ms 内。Claude-sonnet-claimed 表现相近但身份声明存在偏差，建议用于次要任务。"</p>
+              </div>
+              <div class="ring" id="mainRing" role="img" aria-label="综合得分 94">
+                <svg viewBox="0 0 132 132">
+                  <circle class="ring-track" cx="66" cy="66" r="58"/>
+                  <circle class="ring-fill" cx="66" cy="66" r="58" id="mainRingFill" stroke-dasharray="364.4" stroke-dashoffset="364.4"/>
+                </svg>
+                <div class="ring-center"><b class="num" data-target="94">0</b><span>/ 100</span></div>
+              </div>
+              <div class="reco-cta">
+                <button class="btn btn--primary" id="recoDetail">详情 →</button>
+                <button class="btn btn--sm btn--ghost" id="recoExport">导出</button>
+              </div>
+            </article>
+
+            <!-- Metric row -->
+            <div class="metric-row">
+              <div class="metric">
+                <b class="num" data-target="3">0</b>
+                <div class="label">已探测模型 <span class="dot dot--ok"></span></div>
+              </div>
+              <div class="metric">
+                <b class="num" data-target="2">0</b>
+                <div class="label">已选择 <span class="dot dot--ok"></span></div>
+              </div>
+              <div class="metric">
+                <b class="num" data-target="16">0</b>
+                <div class="label">预计请求数 <span class="dot dot--warn"></span></div>
+              </div>
+              <div class="metric">
+                <b>5–10<span style="color:var(--muted);font-size:14px;margin-left:4px">min</span></b>
+                <div class="label">预计耗时 <span class="dot dot--ok"></span></div>
+              </div>
+            </div>
+
+            <!-- Insights -->
+            <div class="card">
+              <div class="card-head"><div><h2>发现</h2><div class="sub">基于运行结果自动生成。</div></div><span class="chip chip--ok">3 条</span></div>
+              <div class="card-pad">
+                <div class="insights" id="insights">
+                  <article class="insight insight--good">
+                    <span class="ic">✓</span>
+                    <div><h3>gpt-4.1 表现稳定</h3><p>协议与基础能力表现稳定，可用于常规接入。</p></div>
+                  </article>
+                  <article class="insight insight--warn">
+                    <span class="ic">!</span>
+                    <div><h3>claude-sonnet-claimed 身份声明存在偏差</h3><p>工具调用格式轻微波动，建议结合官方对照进一步判断。</p></div>
+                  </article>
+                  <article class="insight insight--info">
+                    <span class="ic">i</span>
+                    <div><h3>官方状态对照</h3><p>OpenAI 当前：全部正常。如果 relay 失败而官方正常，更可能是中转实现问题。</p></div>
+                  </article>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT: Radar + Official -->
+          <div style="display:grid; gap:18px; min-width:0">
+            <div class="card">
+              <div class="card-head">
+                <div><h2>能力雷达</h2><div class="sub">5 维得分 · gpt-4.1</div></div>
+                <span class="chip chip--ok">94 / 100</span>
+              </div>
+              <div class="card-pad">
+                <div class="radar-wrap">
+                  <svg class="radar" viewBox="0 0 220 220" id="radar">
+                    <!-- background polygons -->
+                    <polygon class="grid-poly" points="110,30 187,75 162,170 58,170 33,75"/>
+                    <polygon class="grid-poly" points="110,55 165,89 147,156 73,156 55,89" opacity=".7"/>
+                    <polygon class="grid-poly" points="110,80 143,103 132,142 88,142 77,103" opacity=".5"/>
+                    <polygon class="grid-poly" points="110,105 121,117 117,128 103,128 99,117" opacity=".3"/>
+                    <!-- axes -->
+                    <line class="axis" x1="110" y1="110" x2="110" y2="30"/>
+                    <line class="axis" x1="110" y1="110" x2="187" y2="75"/>
+                    <line class="axis" x1="110" y1="110" x2="162" y2="170"/>
+                    <line class="axis" x1="110" y1="110" x2="58"  y2="170"/>
+                    <line class="axis" x1="110" y1="110" x2="33"  y2="75"/>
+                    <!-- data poly: 协议96 能力96 延迟92 稳定100 风险低（按 100-8=92 折算）-->
+                    <polygon class="data-poly" id="radarData"
+                      points="110,32 184,77 158,167 60,167 35,77"/>
+                    <!-- vertices -->
+                    <circle class="vertex" cx="110" cy="32" r="4"/>
+                    <circle class="vertex" cx="184" cy="77" r="4"/>
+                    <circle class="vertex" cx="158" cy="167" r="4"/>
+                    <circle class="vertex" cx="60"  cy="167" r="4"/>
+                    <circle class="vertex" cx="35"  cy="77" r="4"/>
+                    <!-- labels -->
+                    <text class="label-text" x="110" y="20" text-anchor="middle">协议</text>
+                    <text class="label-text" x="196" y="72" text-anchor="start">能力</text>
+                    <text class="label-text" x="160" y="190" text-anchor="middle">延迟</text>
+                    <text class="label-text" x="60"  y="190" text-anchor="middle">稳定</text>
+                    <text class="label-text" x="24"  y="72" text-anchor="end">风险</text>
+                    <text class="value-text" x="110" y="32"  text-anchor="middle" dy="-10">96</text>
+                    <text class="value-text" x="190" y="74"  text-anchor="start"  dx="6">96</text>
+                    <text class="value-text" x="158" y="167" text-anchor="middle" dy="14">92</text>
+                    <text class="value-text" x="60"  y="167" text-anchor="middle" dy="14">100</text>
+                    <text class="value-text" x="24"  y="74"  text-anchor="end"    dx="-6">92</text>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Official status -->
+            <div class="card">
+              <div class="card-head">
+                <div><h2>官方 API 状态</h2><div class="sub">OpenAI · 实时对照</div></div>
+                <span class="chip chip--ok">全部正常</span>
+              </div>
+              <div class="card-pad">
+                <div class="metric-row" style="grid-template-columns:repeat(2,1fr)">
+                  <div class="metric"><b>99.98%</b><div class="label">30 日可用性</div></div>
+                  <div class="metric"><b>2</b><div class="label">近 30 日事件</div></div>
+                  <div class="metric"><b>187ms</b><div class="label">官方基线延迟</div></div>
+                  <div class="metric"><b style="color:var(--primary)">正常</b><div class="label">状态建议</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ Route: WORKBENCH -->
+      <section data-route="workbench" aria-label="工作台">
+        <div class="hero-head">
+          <div>
+            <span class="hero-eyebrow"><span class="dot dot--pulse"></span>WORKBENCH</span>
+            <h1>检测<em>工作台</em>。</h1>
+            <p>填接口、探测模型、选档位、运行。Dry-run 模式不消耗真实配额。</p>
+          </div>
+        </div>
+
+        <div class="workbench-grid">
+          <div style="display:grid; gap:18px; min-width:0">
+            <div class="card sheen">
+              <div class="card-head">
+                <div><h2>站点配置</h2><div class="sub">单站 / 双站对比</div></div>
+                <div class="segmented" role="tablist" aria-label="检测模式">
+                  <button id="tabSingle" aria-selected="true">单站</button>
+                  <button id="tabCompare" aria-selected="false">双站</button>
+                </div>
+              </div>
+              <div class="card-pad">
+                <div class="site-grid" id="siteGrid">
+                  <article class="site-card is-primary" data-site="A">
+                    <header class="site-card-head">
+                      <strong>站点 A <span class="chip chip--ok" style="margin-left:6px">主测</span></strong>
+                      <span class="chip" id="siteAStatus">待探测</span>
+                    </header>
+                    <div class="site-card-fields">
+                      <div class="field">
+                        <label class="field-label" for="baseUrlA">API 接口地址 <span class="hint">支持 /v1 自动补齐</span></label>
+                        <div class="input-wrap">
+                          <span class="prefix">URL</span>
+                          <input id="baseUrlA" value="https://api.ssstoken.net/" spellcheck="false" autocomplete="off" />
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="apiKeyA">API Key <span class="hint">本地内存，不落盘</span></label>
+                        <div class="input-wrap">
+                          <input id="apiKeyA" type="password" placeholder="sk-..." autocomplete="off" />
+                          <button class="btn btn--sm btn--ghost" data-toggle="apiKeyA" aria-label="显示 Key">👁</button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                  <article class="site-card" data-site="B" hidden>
+                    <header class="site-card-head">
+                      <strong>站点 B <span class="chip chip--neutral" style="margin-left:6px">对照</span></strong>
+                      <span class="chip chip--neutral">占位</span>
+                    </header>
+                    <div class="site-card-fields">
+                      <div class="field">
+                        <label class="field-label" for="baseUrlB">API 接口地址</label>
+                        <div class="input-wrap">
+                          <span class="prefix">URL</span>
+                          <input id="baseUrlB" placeholder="https://relay-backup.example.com/v1" spellcheck="false" autocomplete="off" />
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="apiKeyB">API Key</label>
+                        <div class="input-wrap">
+                          <input id="apiKeyB" type="password" placeholder="sk-..." autocomplete="off" />
+                          <button class="btn btn--sm btn--ghost" data-toggle="apiKeyB">👁</button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-pad">
+                <ol class="stepper" id="stepper" aria-label="检测步骤">
+                  <li class="step is-current"><span class="n"><span>1</span></span>填信息</li>
+                  <li class="step"><span class="n"><span>2</span></span>探测模型</li>
+                  <li class="step"><span class="n"><span>3</span></span>选择模型</li>
+                  <li class="step"><span class="n"><span>4</span></span>生成报告</li>
+                </ol>
+                <div class="actions-row">
+                  <p class="safe-note">真实请求会发往目标接口；Evidence 自动脱敏。<kbd>⌘K</kbd> 打开命令面板，<kbd>R</kbd> 运行检测，<kbd>Esc</kbd> 关闭弹层。</p>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap">
+                    <label class="toggle"><input type="checkbox" id="dryRun" /> Dry-run 测算</label>
+                    <button class="btn btn--ghost" id="btnDetect">探测模型</button>
+                    <button class="btn btn--primary" id="btnRun" disabled>开始标准检测 <span class="kbd-hint">R</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="workbench-side">
+            <div class="card">
+              <div class="card-head"><div><h2>成本预估</h2><div class="sub">基于所选套件 + 模型数</div></div><span class="chip chip--ok" id="estChip">标准 · 8 项</span></div>
+              <div class="card-pad">
+                <div class="metric-row" style="grid-template-columns:repeat(2,1fr)">
+                  <div class="metric"><b class="num" data-target="16" id="mReq">0</b><div class="label">预计请求</div></div>
+                  <div class="metric"><b class="num" data-target="7700" id="mTokens">0</b><div class="label">预计 token</div></div>
+                  <div class="metric"><b>5–10<span style="color:var(--muted);font-size:14px;margin-left:4px">min</span></b><div class="label">预计耗时</div></div>
+                  <div class="metric"><b>$$</b><div class="label">费用档</div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><div><h2>快捷键</h2><div class="sub">面向高频使用</div></div></div>
+              <div class="card-pad">
+                <div class="shortcuts-strip">
+                  <span><kbd>⌘K</kbd> <b>命令面板</b></span>
+                  <span><kbd>R</kbd> <b>运行</b></span>
+                  <span><kbd>/</kbd> <b>搜索</b></span>
+                  <span><kbd>⏎</kbd> <b>主操作</b></span>
+                  <span><kbd>Esc</kbd> <b>关闭</b></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><div><h2>套件</h2><div class="sub">深度与 Agent 即将上线</div></div></div>
+              <div class="card-pad">
+                <div style="display:grid; gap:8px">
+                  <div class="metric"><b>Quick</b><div class="label">4 项 · 1–2 min</div></div>
+                  <div class="metric"><b style="color:var(--primary)">Standard</b><div class="label">8 项 · 5–10 min</div></div>
+                  <div class="metric" style="opacity:.55"><b>Deep <span class="chip" style="margin-left:6px">soon</span></b><div class="label">14 项</div></div>
+                  <div class="metric" style="opacity:.55"><b>Agent <span class="chip" style="margin-left:6px">soon</span></b><div class="label">21 项</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ Route: MODELS -->
+      <section data-route="models" aria-label="模型">
+        <div class="hero-head">
+          <div>
+            <span class="hero-eyebrow"><span class="dot"></span>MODELS</span>
+            <h1>模型<em>榜单</em>。</h1>
+            <p>按协议分、延迟、风险筛选。圆环是 0–100 协议分，点击表头排序。</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <div class="left">
+              <div class="segmented" role="tablist" aria-label="协议分组">
+                <button data-filter="all" aria-selected="true">全部</button>
+                <button data-filter="OpenAI-like">OpenAI-like</button>
+                <button data-filter="Claude-like">Claude-like</button>
+                <button data-filter="Unknown/custom">自定义</button>
+              </div>
+            </div>
+            <div class="right">
+              <div class="input-wrap search">
+                <span class="prefix" aria-hidden="true">⌕</span>
+                <input id="modelSearch" placeholder="搜索 模型 / 分组 / 来源" autocomplete="off" />
+                <kbd style="margin-left:6px">/</kbd>
+              </div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table aria-label="模型表">
+              <thead>
+                <tr>
+                  <th style="width:40px">选</th>
+                  <th><button class="sort" data-sort="id"><span>模型</span><span class="arrow">↕</span></button></th>
+                  <th><button class="sort" data-sort="group"><span>分组</span><span class="arrow">↕</span></button></th>
+                  <th><button class="sort" data-sort="source"><span>来源</span><span class="arrow">↕</span></button></th>
+                  <th><button class="sort" data-sort="protocolScore" aria-sort="descending"><span>协议分</span><span class="arrow">↓</span></button></th>
+                  <th>官方对照</th>
+                  <th><button class="sort" data-sort="online"><span>在线率</span><span class="arrow">↕</span></button></th>
+                  <th><button class="sort" data-sort="risk"><span>风险</span><span class="arrow">↕</span></button></th>
+                  <th><button class="sort" data-sort="latency"><span>延迟</span><span class="arrow">↕</span></button></th>
+                </tr>
+              </thead>
+              <tbody id="modelRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ Route: MATRIX -->
+      <section data-route="matrix" aria-label="运行矩阵">
+        <div class="hero-head">
+          <div>
+            <span class="hero-eyebrow"><span class="dot"></span>MATRIX</span>
+            <h1>运行<em>矩阵</em>。</h1>
+            <p>7 项核心检查 × N 行模型。点击格子查看脱敏证据；运行中逐项实时点亮。</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-pad">
+            <div class="live-strip" id="liveStrip" hidden>
+              <span class="dot dot--ok dot--pulse"></span>
+              <span>运行中 · <b id="liveCurrent">gpt-4.1 / streaming</b></span>
+              <div class="progress" aria-label="进度"><span id="liveProgress" style="width:0%"></span></div>
+              <span id="liveCount" class="num" style="color:var(--primary);font-weight:700">0 / 16</span>
+              <button class="btn btn--sm btn--ghost cancel" id="btnCancel">取消</button>
+            </div>
+
+            <div class="matrix-grid" id="matrix" role="grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ Route: PROVIDERS -->
+      <section data-route="providers" aria-label="Provider 状态">
+        <div class="hero-head">
+          <div>
+            <span class="hero-eyebrow"><span class="dot"></span>PROVIDER STATUS</span>
+            <h1>OpenAI & <em>Claude</em> 官方 API 状态。</h1>
+            <p>对接 statuspage.io 通用端点 · 实时对照 · 失败时区分是上游问题还是 relay 问题</p>
+          </div>
+          <div style="display:flex; gap:8px">
+            <span class="chip chip--ok" id="providerUpdated">5 分钟前更新</span>
+            <button class="btn btn--sm btn--ghost" id="providerRefresh">↻ 刷新</button>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="toolbar" style="background:var(--bg-1); border:1px solid var(--line); border-radius:var(--r-xl); padding:10px 16px; margin-bottom:14px">
+          <div class="left">
+            <div class="segmented" role="tablist" aria-label="Provider 切换">
+              <button class="provider-tab" data-provider="openai"  aria-selected="true">OpenAI</button>
+              <button class="provider-tab" data-provider="claude" aria-selected="false">Claude</button>
+            </div>
+          </div>
+          <div class="right">
+            <span class="chip chip--neutral" id="providerTimeWindow">30 日窗口</span>
+          </div>
+        </div>
+
+        <!-- OpenAI panel -->
+        <div data-provider-panel="openai" class="is-active">
+          <div class="overview-grid">
+            <div style="display:grid; gap:18px; min-width:0">
+              <article class="card sheen" style="padding:24px 26px">
+                <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:14px">
+                  <div>
+                    <div style="display:inline-flex; align-items:center; gap:8px; font:700 10.5px/1 'JetBrains Mono', monospace; letter-spacing:.14em; color:var(--primary)">
+                      <span class="dot dot--ok"></span>OPERATIONAL
+                    </div>
+                    <h2 style="font-size:28px; margin:10px 0 0">OpenAI API</h2>
+                    <p style="margin:6px 0 0; color:var(--muted); font:500 12.5px/1.4 'JetBrains Mono', monospace">
+                      https://status.openai.com · statuspage.io
+                    </p>
+                  </div>
+                  <div class="ring" style="width:108px; height:108px">
+                    <svg viewBox="0 0 132 132">
+                      <circle class="ring-track" cx="66" cy="66" r="58"/>
+                      <circle class="ring-fill" cx="66" cy="66" r="58" stroke-dasharray="364.4" stroke-dashoffset="3.6" id="openaiRing"/>
+                    </svg>
+                    <div class="ring-center"><b class="num" data-target="99.98" style="font-size:28px">0</b><span style="font-size:9.5px">%</span></div>
+                  </div>
+                </div>
+                <div class="metric-row" style="grid-template-columns:repeat(4, 1fr); margin-top:18px">
+                  <div class="metric"><b>99.98%</b><div class="label">30 日可用性</div></div>
+                  <div class="metric"><b class="num" data-target="187">0</b><div class="label">基线延迟 (ms)</div></div>
+                  <div class="metric"><b class="num" data-target="2">0</b><div class="label">近 30 日事件</div></div>
+                  <div class="metric"><b style="color:var(--primary)">正常</b><div class="label">状态建议</div></div>
+                </div>
+              </article>
+
+              <!-- Components -->
+              <div class="card">
+                <div class="card-head"><div><h2>组件状态</h2><div class="sub">OpenAI 公开的 4 类核心组件</div></div><span class="chip chip--ok">全部正常</span></div>
+                <div class="card-pad" style="display:grid; gap:10px">
+                  <div class="prov-row" data-tone="ok">
+                    <div class="prov-row-name">Chat Completions</div>
+                    <div class="prov-row-status"><span class="dot dot--ok"></span><span>Operational</span></div>
+                    <div class="prov-row-uptime"><span class="bar-mini bar--high"><span class="bar-mini-track"><span class="bar-mini-fill" style="width:99.99%"></span></span><span class="bar-mini-val">99.99%</span></span></div>
+                  </div>
+                  <div class="prov-row" data-tone="ok">
+                    <div class="prov-row-name">Responses API</div>
+                    <div class="prov-row-status"><span class="dot dot--ok"></span><span>Operational</span></div>
+                    <div class="prov-row-uptime"><span class="bar-mini bar--high"><span class="bar-mini-track"><span class="bar-mini-fill" style="width:99.97%"></span></span><span class="bar-mini-val">99.97%</span></span></div>
+                  </div>
+                  <div class="prov-row" data-tone="ok">
+                    <div class="prov-row-name">Embeddings</div>
+                    <div class="prov-row-status"><span class="dot dot--ok"></span><span>Operational</span></div>
+                    <div class="prov-row-uptime"><span class="bar-mini bar--high"><span class="bar-mini-track"><span class="bar-mini-fill" style="width:99.96%"></span></span><span class="bar-mini-val">99.96%</span></span></div>
+                  </div>
+                  <div class="prov-row" data-tone="warn">
+                    <div class="prov-row-name">Files & Batch API</div>
+                    <div class="prov-row-status"><span class="dot dot--warn dot--pulse"></span><span>Degraded</span></div>
+                    <div class="prov-row-uptime"><span class="bar-mini bar--mid"><span class="bar-mini-track"><span class="bar-mini-fill" style="width:98.4%"></span></span><span class="bar-mini-val">98.40%</span></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:grid; gap:18px; min-width:0">
+              <!-- Incidents -->
+              <div class="card">
+                <div class="card-head"><div><h2>近期事件</h2><div class="sub">OpenAI · 近 30 日</div></div><span class="chip">2 起</span></div>
+                <div class="card-pad" style="display:grid; gap:8px">
+                  <article class="incident-item is-warn">
+                    <div class="incident-time">今天 03:12 UTC</div>
+                    <div>
+                      <div class="incident-title">短时延迟升高</div>
+                      <div class="incident-desc">部分区域响应时间偏高 ~280ms。已恢复正常。原因：上游 CDN 节点切换。</div>
+                    </div>
+                    <span class="chip chip--warn">已恢复</span>
+                  </article>
+                  <article class="incident-item is-ok">
+                    <div class="incident-time">9 天前</div>
+                    <div>
+                      <div class="incident-title">维护窗口</div>
+                      <div class="incident-desc">官方状态页记录维护完成。Chat Completions 与 Responses API 无中断。</div>
+                    </div>
+                    <span class="chip chip--ok">已结束</span>
+                  </article>
+                </div>
+              </div>
+
+              <!-- 30-day uptime sparkline -->
+              <div class="card">
+                <div class="card-head"><div><h2>30 日可用性曲线</h2><div class="sub">日级 uptime · OpenAI</div></div><span class="chip chip--ok">99.98%</span></div>
+                <div class="card-pad">
+                  <svg viewBox="0 0 320 80" style="width:100%; height:80px; display:block" id="openaiSpark">
+                    <defs>
+                      <linearGradient id="sparkArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%"  stop-color="rgba(0,212,136,.45)"/>
+                        <stop offset="100%" stop-color="rgba(0,212,136,0)"/>
+                      </linearGradient>
+                    </defs>
+                    <line x1="0" y1="68" x2="320" y2="68" stroke="var(--line)"/>
+                    <path d="M 0 8 L 11 6 L 22 10 L 33 8 L 44 12 L 55 6 L 66 8 L 77 5 L 88 6 L 99 8 L 110 4 L 121 7 L 132 6 L 143 9 L 154 6 L 165 8 L 176 4 L 187 6 L 198 8 L 209 6 L 220 5 L 231 7 L 242 4 L 253 6 L 264 8 L 275 5 L 286 7 L 297 4 L 308 6 L 320 5 L 320 70 L 0 70 Z" fill="url(#sparkArea)"/>
+                    <path d="M 0 8 L 11 6 L 22 10 L 33 8 L 44 12 L 55 6 L 66 8 L 77 5 L 88 6 L 99 8 L 110 4 L 121 7 L 132 6 L 143 9 L 154 6 L 165 8 L 176 4 L 187 6 L 198 8 L 209 6 L 220 5 L 231 7 L 242 4 L 253 6 L 264 8 L 275 5 L 286 7 L 297 4 L 308 6 L 320 5" fill="none" stroke="var(--primary)" stroke-width="1.5"/>
+                  </svg>
+                  <div style="display:flex; justify-content:space-between; margin-top:8px; color:var(--muted); font:500 10.5px/1 'JetBrains Mono', monospace; letter-spacing:.06em">
+                    <span>30 天前</span><span>15 天</span><span>今天</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Claude panel -->
+        <div data-provider-panel="claude" hidden>
+          <div class="overview-grid">
+            <div style="display:grid; gap:18px; min-width:0">
+              <article class="card sheen" style="padding:24px 26px">
+                <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:14px">
+                  <div>
+                    <div style="display:inline-flex; align-items:center; gap:8px; font:700 10.5px/1 'JetBrains Mono', monospace; letter-spacing:.14em; color:var(--warn)">
+                      <span class="dot dot--warn dot--pulse"></span>MONITORING
+                    </div>
+                    <h2 style="font-size:28px; margin:10px 0 0">Anthropic Claude API</h2>
+                    <p style="margin:6px 0 0; color:var(--muted); font:500 12.5px/1.4 'JetBrains Mono', monospace">
+                      https://status.anthropic.com · statuspage.io
+                    </p>
+                  </div>
+                  <div class="ring" style="width:108px; height:108px">
+                    <svg viewBox="0 0 132 132">
+                      <circle class="ring-track" cx="66" cy="66" r="58"/>
+                      <circle class="ring-fill" cx="66" cy="66" r="58" stroke-dasharray="364.4" stroke-dashoffset="21.9" id="claudeRing" style="stroke:url(#claude-grad)"/>
+                    </svg>
+                    <div class="ring-center"><b class="num" data-target="99.94" style="font-size:28px">0</b><span style="font-size:9.5px">%</span></div>
+                  </div>
+                </div>
+                <div class="metric-row" style="grid-template-columns:repeat(4, 1fr); margin-top:18px">
+                  <div class="metric"><b>99.94%</b><div class="label">30 日可用性</div></div>
+                  <div class="metric"><b class="num" data-target="244">0</b><div class="label">基线延迟 (ms)</div></div>
+                  <div class="metric"><b class="num" data-target="3">0</b><div class="label">近 30 日事件</div></div>
+                  <div class="metric"><b style="color:var(--warn)">观察</b><div class="label">状态建议</div></div>
+                </div>
+              </article>
+
+              <div class="card">
+                <div class="card-head"><div><h2>组件状态</h2><div class="sub">Anthropic 公开的 4 类核心组件</div></div><span class="chip chip--warn">轻微波动</span></div>
+                <div class="card-pad" style="display:grid; gap:10px">
+                  <div class="prov-row" data-tone="ok">
+                    <div class="prov-row-name">Messages API</div>
+                    <div class="prov-row-status"><span class="dot dot--ok"></span><span>Operational</span></div>
+                    <div class="prov-row-uptime"><span class="bar-mini bar--high"><span class="bar-mini-track"><span class="bar-mini-fill" style="width:99.95%"></span></span><span class="bar-mini-val">99.95%</span></span></div>
+                  </div>
+                  <div class="prov-row" data-tone="warn">
+                    <div class="prov-row-name">Tool Use</div>
+                    <div class="prov-row-status"><span class="dot dot--warn dot--pulse"></span><span>Degraded</span></div>
+                    <div class="prov-row-uptime"><span class="bar-mini bar--mid"><span class="bar-mini-track"><span class="bar-mini-fill" style="width:98.7%"></span></span><span class="bar-mini-val">98.70%</span></span></div>
+                  </div>
+                  <div class="prov-row" data-tone="ok">
+                    <div class="prov-row-name">Vision</div>
+                    <div class="prov-row-status"><span class="dot dot--ok"></span><span>Operational</span></div>
+                    <div class="prov-row-uptime"><span class="bar-mini bar--high"><span class="bar-mini-track"><span class="bar-mini-fill" style="width:99.92%"></span></span><span class="bar-mini-val">99.92%</span></span></div>
+                  </div>
+                  <div class="prov-row" data-tone="ok">
+                    <div class="prov-row-name">Admin / Console</div>
+                    <div class="prov-row-status"><span class="dot dot--ok"></span><span>Operational</span></div>
+                    <div class="prov-row-uptime"><span class="bar-mini bar--high"><span class="bar-mini-track"><span class="bar-mini-fill" style="width:99.98%"></span></span><span class="bar-mini-val">99.98%</span></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:grid; gap:18px; min-width:0">
+              <div class="card">
+                <div class="card-head"><div><h2>近期事件</h2><div class="sub">Anthropic · 近 30 日</div></div><span class="chip">3 起</span></div>
+                <div class="card-pad" style="display:grid; gap:8px">
+                  <article class="incident-item is-warn">
+                    <div class="incident-time">昨天 18:47 UTC</div>
+                    <div>
+                      <div class="incident-title">工具调用格式波动</div>
+                      <div class="incident-desc">部分 Sonnet 请求返回 tool_use 块结构不稳定。开发者建议增加解析重试。</div>
+                    </div>
+                    <span class="chip chip--warn">监控中</span>
+                  </article>
+                  <article class="incident-item is-ok">
+                    <div class="incident-time">12 天前</div>
+                    <div>
+                      <div class="incident-title">已恢复</div>
+                      <div class="incident-desc">官方通报全部组件恢复正常，无客户影响。</div>
+                    </div>
+                    <span class="chip chip--ok">已结束</span>
+                  </article>
+                  <article class="incident-item is-warn">
+                    <div class="incident-time">19 天前</div>
+                    <div>
+                      <div class="incident-title">Vision 区域错误</div>
+                      <div class="incident-desc">部分 us-east-1 区域返回 503，2 小时后恢复。</div>
+                    </div>
+                    <span class="chip chip--warn">已恢复</span>
+                  </article>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><div><h2>30 日可用性曲线</h2><div class="sub">日级 uptime · Claude</div></div><span class="chip chip--warn">99.94%</span></div>
+                <div class="card-pad">
+                  <svg viewBox="0 0 320 80" style="width:100%; height:80px; display:block">
+                    <defs>
+                      <linearGradient id="sparkAreaC" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%"  stop-color="rgba(251,191,36,.40)"/>
+                        <stop offset="100%" stop-color="rgba(251,191,36,0)"/>
+                      </linearGradient>
+                    </defs>
+                    <line x1="0" y1="68" x2="320" y2="68" stroke="var(--line)"/>
+                    <path d="M 0 10 L 11 12 L 22 8 L 33 14 L 44 10 L 55 16 L 66 12 L 77 18 L 88 14 L 99 22 L 110 18 L 121 24 L 132 32 L 143 26 L 154 22 L 165 18 L 176 20 L 187 14 L 198 16 L 209 12 L 220 18 L 231 14 L 242 16 L 253 12 L 264 18 L 275 14 L 286 16 L 297 12 L 308 14 L 320 10 L 320 70 L 0 70 Z" fill="url(#sparkAreaC)"/>
+                    <path d="M 0 10 L 11 12 L 22 8 L 33 14 L 44 10 L 55 16 L 66 12 L 77 18 L 88 14 L 99 22 L 110 18 L 121 24 L 132 32 L 143 26 L 154 22 L 165 18 L 176 20 L 187 14 L 198 16 L 209 12 L 220 18 L 231 14 L 242 16 L 253 12 L 264 18 L 275 14 L 286 16 L 297 12 L 308 14 L 320 10" fill="none" stroke="var(--warn)" stroke-width="1.5"/>
+                  </svg>
+                  <div style="display:flex; justify-content:space-between; margin-top:8px; color:var(--muted); font:500 10.5px/1 'JetBrains Mono', monospace; letter-spacing:.06em">
+                    <span>30 天前</span><span>15 天</span><span>今天</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ Route: REPORTS -->
+      <section data-route="reports" aria-label="历史报告">
+        <div class="hero-head">
+          <div>
+            <span class="hero-eyebrow"><span class="dot"></span>REPORTS</span>
+            <h1>历史<em>报告</em>。</h1>
+            <p>按时间倒序 · 5 条最近记录 · 点击展开详情</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-pad">
+            <div class="timeline" id="reportsTimeline"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ Route: SETTINGS -->
+      <section data-route="settings" aria-label="设置">
+        <div class="hero-head">
+          <div>
+            <span class="hero-eyebrow"><span class="dot"></span>SETTINGS</span>
+            <h1>设置 & <em>说明</em>。</h1>
+            <p>关于评测可信度、安全边界与快捷键。</p>
+          </div>
+        </div>
+
+        <div class="faq-grid">
+          <article class="faq-card">
+            <h3>为什么要看官方 API 状态？</h3>
+            <p>如果官方本身在故障或限流，relay 的失败不一定来自中转站。报告会把官方状态作为上下文，避免把上游问题误判成 relay 问题。</p>
+          </article>
+          <article class="faq-card">
+            <h3>双站对比测什么？</h3>
+            <p>同一模型、同一测试套件、同一时间窗口下比较两个 relay，可以发现路由漂移、降级和兼容性差异。点击矩阵中带 "· A/B" 后缀的行可分别查看证据。</p>
+          </article>
+          <article class="faq-card">
+            <h3>模型名能证明真实吗？</h3>
+            <p>不能。模型名只做初步分组，最终判断依赖协议行为、输出能力、稳定性与 evidence 证据链。</p>
+          </article>
+          <article class="faq-card">
+            <h3>Key 安全吗？</h3>
+            <p>API Key 仅在浏览器内存中临时存在，导出报告时 evidence 自动脱敏为 <code style="background:var(--bg-2);padding:1px 5px;border-radius:4px">Bearer sk-***redacted</code>。后端不持久化任何密钥。</p>
+          </article>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ============================================================ Tip / Drawer / Palette / Toasts -->
+<div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawerTitle">
+  <header class="drawer-head">
+    <div>
+      <h2 id="drawerTitle">证据详情</h2>
+      <div class="sub" id="drawerSub">Authorization 已脱敏，响应内容已截断。</div>
+    </div>
+    <button class="btn btn--ghost btn--sm" id="drawerClose">关闭 <kbd>Esc</kbd></button>
+  </header>
+  <div class="drawer-body">
+    <dl class="meta-grid" id="drawerMeta"></dl>
+    <pre id="drawerBody">{}</pre>
+    <div class="timeline">
+      <h3>latency ms · 同 check 多采样</h3>
+      <svg viewBox="0 0 320 90" preserveAspectRatio="none">
+        <line class="axis" x1="0" y1="80" x2="320" y2="80"/>
+        <line class="axis" x1="0" y1="50" x2="320" y2="50"/>
+        <line class="axis" x1="0" y1="20" x2="320" y2="20"/>
+        <path class="area" d="M 0 70 L 40 50 L 80 55 L 120 40 L 160 35 L 200 30 L 240 25 L 280 22 L 320 18 L 320 80 L 0 80 Z"/>
+        <path class="line" d="M 0 70 L 40 50 L 80 55 L 120 40 L 160 35 L 200 30 L 240 25 L 280 22 L 320 18"/>
+        <circle class="point" cx="0"   cy="70" r="3"/>
+        <circle class="point" cx="80"  cy="55" r="3"/>
+        <circle class="point" cx="160" cy="35" r="3"/>
+        <circle class="point" cx="240" cy="25" r="3"/>
+        <circle class="point" cx="320" cy="18" r="3"/>
+      </svg>
+    </div>
+  </div>
+</aside>
+
+<div class="palette" id="palette" role="dialog" aria-label="命令面板">
+  <div class="palette-input">
+    <span class="prefix" aria-hidden="true">⌕</span>
+    <input id="paletteInput" placeholder="输入跳转、操作或证据…" autocomplete="off" />
+    <kbd>ESC</kbd>
+  </div>
+  <div class="palette-list" id="paletteList"></div>
+  <div class="palette-foot">
+    <span>↑↓ 选择</span>
+    <span>⏎ 执行</span>
+    <span>⌘K 关闭</span>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+
+<!-- ============================================================ JavaScript -->
+<script type="module">
+  // ============================================================
+  // 0. Demo data
+  // ============================================================
+  const checks = [
+    ["models",       "模型"],
+    ["basic_chat",   "聊天"],
+    ["streaming",    "流式"],
+    ["json_mode",    "JSON"],
+    ["tool_calling", "工具"],
+    ["json_schema",  "Schema"],
+    ["stability",    "稳定"]
+  ];
+  const state = {
+    route: "overview",
+    rows: [
+      { id: "gpt-4.1",               group: "OpenAI-like",    source: "/models", protocolScore: 96, online: 99, risk: "low",  latency: 187, selected: true,  official: "OpenAI 可对照" },
+      { id: "gpt-4.1-mini",          group: "OpenAI-like",    source: "/models", protocolScore: 94, online: 98, risk: "low",  latency: 162, selected: false, official: "OpenAI 可对照" },
+      { id: "claude-sonnet-claimed", group: "Claude-like",    source: "/models", protocolScore: 88, online: 96, risk: "med",  latency: 244, selected: true,  official: "Claude 名称声明" },
+      { id: "premium-model",         group: "Unknown/custom", source: "手动",     protocolScore: 64, online: 86, risk: "med",  latency: 412, selected: false, official: "不可对照" }
+    ],
+    filter: "all",
+    query: "",
+    sort: { key: "protocolScore", dir: "desc" },
+    report: null,
+    running: false
+  };
+  const riskTone = (r) => r === "high" || r === "高" ? "bad" : r === "med" || r === "中" ? "warn" : "ok";
+  const riskText = (r) => ({ low: "低", med: "中", high: "高" }[r] || r);
+
+  // ============================================================
+  // 1. Helpers
+  // ============================================================
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, attrs = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === "class") node.className = v;
+      else if (k === "dataset") Object.assign(node.dataset, v);
+      else if (k === "style") node.style.cssText = v;
+      else if (k === "on") for (const [evt, fn] of Object.entries(v)) node.addEventListener(evt, fn);
+      else if (k in node) node[k] = v;
+      else node.setAttribute(k, v);
+    }
+    for (const c of children.flat()) {
+      if (c == null || c === false) continue;
+      node.append(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+    return node;
+  };
+
+  // Number animation
+  function animateNumber(node, to, dur = 800) {
+    const from = parseFloat(node.textContent) || 0;
+    const start = performance.now();
+    const fmt = (v) => Number.isInteger(to) ? Math.round(v).toLocaleString() : (Math.round(v * 10) / 10);
+    const tick = (t) => {
+      const p = Math.min(1, (t - start) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      node.textContent = fmt(from + (to - from) * eased);
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  // Stroke animation
+  function animateStroke(node, fraction, dur = 1200) {
+    const r = node.r.baseVal.value;
+    const C = 2 * Math.PI * r;
+    node.style.strokeDasharray = C;
+    node.style.strokeDashoffset = C * (1 - fraction);
+  }
+
+  // ============================================================
+  // 2. Routing
+  // ============================================================
+  const routeLabels = {
+    overview: "概览", workbench: "工作台", models: "模型", matrix: "运行矩阵", providers: "Provider 状态", reports: "报告", settings: "设置"
+  };
+  function setRoute(name, { silent = false } = {}) {
+    if (!routeLabels[name]) return;
+    state.route = name;
+    document.querySelectorAll("[data-route]").forEach((s) => s.classList.toggle("is-active", s.dataset.route === name));
+    document.querySelectorAll("[data-route-link]").forEach((a) => {
+      a.setAttribute("aria-current", a.dataset.routeLink === name ? "page" : "false");
+    });
+    $("crumbRoute").textContent = routeLabels[name];
+    if (name === "overview") startParticles(); else stopParticles();
+    if (!silent) {
+      history.replaceState(null, "", "#" + name);
+    }
+  }
+  document.querySelectorAll("[data-route-link]").forEach((a) => {
+    a.addEventListener("click", (e) => { e.preventDefault(); setRoute(a.dataset.routeLink); });
+  });
+  window.addEventListener("hashchange", () => {
+    setRoute((location.hash || "#overview").slice(1), { silent: true });
+  });
+
+  // ============================================================
+  // 3. Animate metrics + ring
+  // ============================================================
+  function animateAll() {
+    document.querySelectorAll(".num[data-target]").forEach((n) => {
+      animateNumber(n, parseFloat(n.dataset.target), 800);
+    });
+    const fill = $("mainRingFill");
+    if (fill) animateStroke(fill, 0.94, 1200);
+  }
+
+  // ============================================================
+  // 4. Models table
+  // ============================================================
+  function visibleRows() {
+    const q = state.query.toLowerCase();
+    let rows = state.rows.filter((m) =>
+      (state.filter === "all" || m.group === state.filter) &&
+      (!q || (m.id + " " + m.group + " " + m.source + " " + m.official).toLowerCase().includes(q))
+    );
+    const { key, dir } = state.sort;
+    const k = key === "selected" ? (m) => (m.selected ? 0 : 1)
+            : key === "risk"      ? (m) => ({ low: 0, med: 1, high: 2 }[m.risk] ?? 9)
+            : key === "latency"   ? (m) => (typeof m.latency === "number" ? m.latency : 9e9)
+            : (m) => m[key];
+    rows.sort((a, b) => (dir === "asc" ? 1 : -1) * (k(a) > k(b) ? 1 : k(a) < k(b) ? -1 : 0));
+    return rows;
+  }
+  function barMini(value) {
+    const tone = value >= 96 ? "high" : value >= 80 ? "mid" : "low";
+    return el("span", { class: "bar-mini bar--" + tone },
+      el("span", { class: "bar-mini-track" }, el("span", { class: "bar-mini-fill", style: "width:" + value + "%" })),
+      el("span", { class: "bar-mini-val" }, value + "%")
+    );
+  }
+  function miniRing(value) {
+    const r = 17, C = 2 * Math.PI * r;
+    return el("span", { class: "mini-ring", title: "协议分 " + value },
+      el("svg", { viewBox: "0 0 44 44" },
+        el("circle", { class: "trk", cx: 22, cy: 22, r }),
+        el("circle", { class: "fl", cx: 22, cy: 22, r, style: "stroke-dasharray:" + C + "; stroke-dashoffset:" + C })
+      ),
+      el("span", { class: "val" }, value)
+    );
+  }
+  function renderModels() {
+    const tbody = $("modelRows");
+    tbody.replaceChildren();
+    const rows = visibleRows();
+    if (!rows.length) {
+      tbody.append(el("tr", {}, el("td", { colspan: "9", class: "sub", style: "padding:24px;text-align:center;color:var(--muted)" },
+        "没有匹配的模型。")));
+      return;
+    }
+    rows.forEach((m, idx) => {
+      const lat = m.latency;
+      const latCls = lat <= 200 ? "" : lat <= 500 ? "latency--mid" : "latency--low";
+      const tr = el("tr", { class: m.selected ? "is-selected" : "", dataset: { model: m.id } },
+        el("td", {}, el("label", {}, el("input", { type: "checkbox", checked: m.selected || undefined,
+          on: { change: (e) => { m.selected = e.target.checked; renderModels(); renderMatrix(); updateMetrics(); }}}))),
+        el("td", {}, el("span", { class: "model-id" },
+          el("span", { class: "rank" }, "#" + (idx + 1)),
+          document.createTextNode(m.id)
+        )),
+        el("td", {}, el("span", { class: "chip chip--info" }, m.group)),
+        el("td", {}, el("span", { class: "chip chip--" + (m.source === "手动" ? "warn" : "ok") }, m.source)),
+        el("td", {}, miniRing(m.protocolScore)),
+        el("td", {}, el("span", { class: "chip chip--neutral" }, m.official)),
+        el("td", {}, barMini(m.online)),
+        el("td", {}, el("span", { class: "chip chip--" + riskTone(m.risk) }, riskText(m.risk))),
+        el("td", {}, el("span", { class: "latency " + latCls }, lat + "ms"))
+      );
+      tbody.append(tr);
+    });
+    renderSortHeaders();
+    // Animate rings after render
+    requestAnimationFrame(() => {
+      document.querySelectorAll(".mini-ring .fl").forEach((c) => {
+        const v = parseInt(c.parentElement.parentElement.querySelector(".val").textContent, 10);
+        const r = c.r.baseVal.value, C = 2 * Math.PI * r;
+        c.style.strokeDasharray = C;
+        c.style.strokeDashoffset = C * (1 - v / 100);
+      });
+    });
+  }
+  function renderSortHeaders() {
+    document.querySelectorAll("th button.sort").forEach((b) => {
+      const k = b.dataset.sort;
+      const arrow = b.querySelector(".arrow");
+      if (k === state.sort.key) {
+        b.parentElement.setAttribute("aria-sort", state.sort.dir === "asc" ? "ascending" : "descending");
+        if (arrow) arrow.textContent = state.sort.dir === "asc" ? "↑" : "↓";
+      } else {
+        b.parentElement.setAttribute("aria-sort", "none");
+        if (arrow) arrow.textContent = "↕";
+      }
+    });
+  }
+
+  // ============================================================
+  // 5. Matrix + tooltip + drawer
+  // ============================================================
+  const statusMark = { pass: "✓", warn: "!", fail: "×", running: "", idle: "·" };
+  function renderMatrix() {
+    const wrap = $("matrix");
+    wrap.replaceChildren();
+    const sel = state.rows.filter((m) => m.selected);
+    if (!sel.length) {
+      wrap.append(el("div", { class: "matrix-empty" },
+        el("div", { style: "font: 700 18px 'JetBrains Mono'; color: var(--ink); margin-bottom: 6px" }, "▱▱▱"),
+        el("div", {}, "未选择任何模型"),
+        el("div", { style: "font-size:12px;color:var(--muted);margin-top:6px" }, "勾选模型后这里会显示运行矩阵。")
+      ));
+      return;
+    }
+    wrap.append(el("div", { class: "matrix-head" },
+      el("div", {}, "模型"),
+      ...checks.map(([, label]) => el("div", { style: "text-align:center" }, label))
+    ));
+    sel.forEach((m) => {
+      const row = el("div", { class: "matrix-row", dataset: { model: m.id } },
+        el("div", { class: "label" },
+          el("span", { class: "rank" }, "#"),
+          document.createTextNode(m.id)
+        )
+      );
+      checks.forEach(([key, label]) => {
+        let stateKey = "idle";
+        if (state.running) stateKey = "running";
+        else if (state.report) {
+          const result = state.report.models.find((r) => r.model === m.id);
+          if (result) {
+            if (key === "stability") {
+              const any = result.checks.filter((c) => c.name.startsWith("stability_"));
+              stateKey = any.some((c) => c.status === "fail") ? "fail"
+                       : any.some((c) => c.status === "warn") ? "warn"
+                       : any.length ? "pass" : "idle";
+            } else {
+              const c = result.checks.find((c) => c.name === key);
+              stateKey = c?.status || "idle";
+            }
+          }
+        }
+        const cell = el("button", {
+          class: "cell", "data-state": stateKey,
+          "aria-label": m.id + " · " + label + " · " + stateKey,
+          dataset: { model: m.id, check: key },
+          on: { click: () => openEvidence(m.id, key) }
+        }, stateKey === "running" ? "" : statusMark[stateKey]);
+        row.append(cell);
+      });
+      wrap.append(row);
+    });
+  }
+
+  // Tooltip
+  const tip = $("tip");
+  let tipTimer = null;
+  document.addEventListener("mouseover", (e) => {
+    const c = e.target.closest(".cell[data-state]");
+    if (!c) return;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => {
+      const m = c.dataset.model, k = c.dataset.check;
+      const result = state.report?.models?.find((r) => r.model === m);
+      const check = result?.checks?.find((x) => x.name === k) || (k === "stability" ? result?.checks?.find((x) => x.name.startsWith("stability_")) : null);
+      tip.innerHTML = `
+        <div class="tip-row"><b>${m} · ${k}</b><span style="color:var(--muted)">${c.dataset.state}</span></div>
+        <div class="tip-row"><span>latency</span><b>${check?.latencyMs != null ? check.latencyMs + ' ms' : '—'}</b></div>
+        <div class="tip-row"><span>http</span><b>${check?.statusCode ?? '—'}</b></div>
+        <div class="tip-row" style="margin-top:4px;color:var(--muted)">${check?.summary || '尚未运行'}</div>
+      `;
+      const r = c.getBoundingClientRect();
+      tip.style.left = Math.min(window.innerWidth - 300, r.left) + "px";
+      tip.style.top  = (r.bottom + 8) + "px";
+      tip.classList.add("is-shown");
+      tip.setAttribute("aria-hidden", "false");
+    }, 280);
+  });
+  document.addEventListener("mouseout", (e) => {
+    const c = e.target.closest(".cell[data-state]");
+    if (!c) return;
+    clearTimeout(tipTimer);
+    tip.classList.remove("is-shown");
+    tip.setAttribute("aria-hidden", "true");
+  });
+
+  // Drawer
+  function openEvidence(modelId, checkName) {
+    const m = state.report?.models?.find((r) => r.model === modelId);
+    let check = m?.checks?.find((c) => c.name === checkName);
+    if (!check && checkName === "stability") check = m?.checks?.find((c) => c.name.startsWith("stability_"));
+    $("drawerTitle").textContent = modelId + " · " + (checks.find(([k]) => k === checkName)?.[1] || checkName);
+    $("drawerSub").textContent = "Authorization 已脱敏，响应内容已截断。";
+    const meta = $("drawerMeta");
+    meta.replaceChildren();
+    const rows = [
+      ["Provider",  state.report?.provider || "—"],
+      ["Check",     checkName],
+      ["Status",    (check?.status || "idle").toUpperCase()],
+      ["Latency",   (check?.latencyMs != null) ? check.latencyMs + " ms" : "—"],
+      ["HTTP",      check?.statusCode ?? "—"],
+      ["Usage",     check?.usageReturned ? "yes" : "no"]
+    ];
+    for (const [k, v] of rows) meta.append(el("dt", {}, k), el("dd", {}, String(v)));
+    $("drawerBody").textContent = JSON.stringify({
+      request: {
+        method: checkName === "models" ? "GET" : "POST",
+        url: "/v1/" + (checkName === "models" ? "models" : "chat/completions"),
+        headers: { authorization: "Bearer sk-***redacted" }
+      },
+      response: check || { summary: "尚未运行该检查" }
+    }, null, 2);
+    $("scrim").hidden = false;
+    $("scrim").classList.add("is-open");
+    $("drawer").classList.add("is-open");
+    $("drawer").setAttribute("aria-hidden", "false");
+  }
+  function closeDrawer() {
+    $("scrim").classList.remove("is-open");
+    $("scrim").hidden = true;
+    $("drawer").classList.remove("is-open");
+    $("drawer").setAttribute("aria-hidden", "true");
+  }
+  $("drawerClose").addEventListener("click", closeDrawer);
+  $("scrim").addEventListener("click", closeDrawer);
+
+  // ============================================================
+  // 6. Toast
+  // ============================================================
+  function toast({ title, body, tone = "good", timeout = 4200 }) {
+    const stack = $("toastStack");
+    const node = el("div", { class: "toast toast--" + tone, role: "status" },
+      el("span", { class: "ic" }, tone === "good" ? "✓" : tone === "warn" ? "!" : "×"),
+      el("div", { class: "text" }, el("strong", {}, title), body ? el("span", {}, body) : null),
+      el("button", { class: "btn btn--icon close", "aria-label": "关闭",
+        on: { click: () => remove() } }, "✕")
+    );
+    stack.append(node);
+    requestAnimationFrame(() => node.classList.add("is-shown"));
+    const timer = setTimeout(remove, timeout);
+    function remove() {
+      clearTimeout(timer);
+      node.classList.remove("is-shown");
+      setTimeout(() => node.remove(), 220);
+    }
+  }
+
+  // ============================================================
+  // 7. Live progress (simulated)
+  // ============================================================
+  let liveTimer = null;
+  function startLiveProgress() {
+    state.running = true;
+    const sel = state.rows.filter((m) => m.selected);
+    const total = sel.length * 8;
+    let done = 0;
+    $("liveStrip").hidden = false;
+    $("matrixChip") && ($("matrixChip").textContent = "运行中");
+    $("btnRun").disabled = true;
+    $("btnDetect").disabled = true;
+    renderMatrix();
+
+    liveTimer = setInterval(() => {
+      done = Math.min(total, done + 1);
+      const pct = Math.round((done / total) * 100);
+      $("liveProgress").style.width = pct + "%";
+      animateNumber($("liveCount"), done, 200);
+      const m = sel[Math.floor((done - 1) / 8)];
+      const c = checks[((done - 1) % 7)];
+      $("liveCurrent").textContent = m ? (m.id + " · " + (c?.[1] || "—")) : "—";
+      renderMatrix();
+      if (done >= total) finishRun(true);
+    }, 240);
+  }
+  function cancelRun() {
+    if (liveTimer) clearInterval(liveTimer);
+    liveTimer = null;
+    state.running = false;
+    $("liveStrip").hidden = true;
+    $("btnRun").disabled = false;
+    $("btnDetect").disabled = false;
+    renderMatrix();
+    toast({ title: "运行已取消", body: "部分检查未完成。", tone: "warn" });
+  }
+  function finishRun(ok) {
+    if (liveTimer) clearInterval(liveTimer);
+    liveTimer = null;
+    state.running = false;
+    state.report = {
+      provider: "127.0.0.1:49665",
+      models: state.rows.filter((m) => m.selected).map((m) => ({
+        model: m.id,
+        overallStatus: m.risk === "med" ? "warn" : "pass",
+        verdict: m.risk === "med" ? "协议声明与行为存在偏差。" : "协议与基础能力表现稳定。",
+        checks: ["models","basic_chat","streaming","json_mode","tool_calling","json_schema","multi_turn","stability_1","stability_2","stability_3"]
+          .map((n) => ({ name: n, status: (m.risk === "med" && n === "tool_calling") ? "warn" : "pass", latencyMs: m.latency, statusCode: 200, summary: "ok" }))
+      }))
+    };
+    $("liveStrip").hidden = true;
+    $("btnRun").disabled = false;
+    $("btnDetect").disabled = false;
+    renderMatrix();
+    toast({ title: ok ? "检测完成" : "运行失败", body: ok ? "可在矩阵中点击格子查看证据。" : "请重试。", tone: ok ? "good" : "bad" });
+  }
+  $("btnCancel")?.addEventListener("click", cancelRun);
+
+  // ============================================================
+  // 8. Workbench interactions
+  // ============================================================
+  $("tabSingle").addEventListener("click", () => {
+    state.compare = false;
+    $("tabSingle").setAttribute("aria-selected", "true");
+    $("tabCompare").setAttribute("aria-selected", "false");
+    $("siteGrid").classList.remove("site-grid--compare");
+    $("[data-site='B']").hidden = true;
+  });
+  $("tabCompare").addEventListener("click", () => {
+    state.compare = true;
+    $("tabCompare").setAttribute("aria-selected", "true");
+    $("tabSingle").setAttribute("aria-selected", "false");
+    $("siteGrid").classList.add("site-grid--compare");
+    $("[data-site='B']").hidden = false;
+  });
+  document.querySelectorAll('[data-toggle]').forEach((b) => {
+    b.addEventListener("click", () => {
+      const input = $(b.dataset.toggle);
+      input.type = input.type === "password" ? "text" : "password";
+    });
+  });
+  $("btnDetect").addEventListener("click", () => {
+    $("endpointDot").className = "dot is-amber";
+    $("endpointText").textContent = "endpoint: probing…";
+    $("siteAStatus").textContent = "探测中";
+    $("siteAStatus").className = "chip chip--warn";
+    setStep(2);
+    setTimeout(() => {
+      $("endpointDot").className = "dot dot--ok";
+      $("endpointText").textContent = "endpoint: ok";
+      $("siteAStatus").textContent = "ok";
+      $("siteAStatus").className = "chip chip--ok";
+      setStep(3);
+      toast({ title: "探测完成", body: "识别到 " + state.rows.length + " 个模型。", tone: "good" });
+    }, 700);
+  });
+  $("btnRun").addEventListener("click", () => {
+    if ($("dryRun").checked) {
+      toast({ title: "Dry-run 完成", body: "未发真实请求，按当前选择估算 16 请求 / 5–10 min。", tone: "good" });
+      return;
+    }
+    setStep(4);
+    startLiveProgress();
+  });
+  function setStep(n) {
+    document.querySelectorAll("#stepper .step").forEach((li, i) => {
+      li.classList.toggle("is-done",    i + 1 < n);
+      li.classList.toggle("is-current", i + 1 === n);
+    });
+  }
+
+  // ============================================================
+  // 9. Filter / sort / search
+  // ============================================================
+  document.querySelectorAll('[aria-label="协议分组"] button').forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll('[aria-label="协议分组"] button').forEach((n) => n.setAttribute("aria-selected", "false"));
+      b.setAttribute("aria-selected", "true");
+      state.filter = b.dataset.filter;
+      renderModels();
+    });
+  });
+  document.querySelectorAll("th button.sort").forEach((b) => {
+    b.addEventListener("click", () => {
+      const k = b.dataset.sort;
+      if (state.sort.key === k) state.sort.dir = state.sort.dir === "asc" ? "desc" : "asc";
+      else { state.sort.key = k; state.sort.dir = k === "id" || k === "group" ? "asc" : "desc"; }
+      renderModels();
+    });
+  });
+  $("modelSearch").addEventListener("input", (e) => { state.query = e.target.value; renderModels(); });
+
+  function updateMetrics() {
+    const sel = state.rows.filter((m) => m.selected);
+    const req = sel.length * 8;
+    const tokens = sel.length * 7700;
+    $("btnRun").disabled = sel.length === 0 || state.running;
+    // update est card
+    animateNumber($("mReq"), req, 280);
+    animateNumber($("mTokens"), tokens, 280);
+  }
+
+  // ============================================================
+  // 10. Reports timeline (mock)
+  // ============================================================
+  const mockReports = [
+    { date: "今天 14:18", host: "127.0.0.1:49665",  score: 94, models: 2, status: "ok",   note: "gpt-4.1 + claude-sonnet-claimed · 16 请求 · 7,700 token" },
+    { date: "今天 11:02", host: "relay-a.example",  score: 88, models: 3, status: "ok",   note: "gpt-4.1-mini 出现一次 timeout，自动重试通过" },
+    { date: "昨天 22:41", host: "relay-b.example",  score: 62, models: 4, status: "warn", note: "tool_calling 波动；json_mode 失败 1 次" },
+    { date: "昨天 09:15", host: "relay-c.example",  score: 38, models: 5, status: "bad",  note: "auth_error · /models 返回 401" },
+    { date: "2 天前",     host: "127.0.0.1:49665",  score: 96, models: 2, status: "ok",   note: "全 7 项通过，无重试" }
+  ];
+  function renderReports() {
+    const box = $("reportsTimeline");
+    box.replaceChildren();
+    mockReports.forEach((r, idx) => {
+      const tone = r.status === "ok" ? "ok" : r.status === "warn" ? "warn" : "bad";
+      const item = el("div", { class: "tl-item is-" + tone, dataset: { idx } });
+      const card = el("div", { class: "tl-card sheen" },
+        el("div", {},
+          el("h3", {}, r.host),
+          el("div", { class: "meta" }, r.date + " · " + r.models + " models · " + r.note)
+        ),
+        el("div", { class: "right" },
+          el("span", { class: "chip chip--" + tone }, r.status.toUpperCase()),
+          el("span", { class: "score" }, r.score)
+        )
+      );
+      const detail = el("div", { class: "tl-detail" },
+        el("div", {}, "套件: standard · 8 项"),
+        el("ul", {},
+          el("li", {}, "协议: 96 · 能力: 96 · 延迟: 92 · 稳定: 100"),
+          el("li", {}, "evidence 包含 3 个采样点；authorization 已脱敏")
+        )
+      );
+      card.addEventListener("click", () => item.classList.toggle("is-open"));
+      item.append(card, detail);
+      box.append(item);
+    });
+  }
+
+  // ============================================================
+  // 10.5. Provider 路由 (OpenAI / Claude 官方状态)
+  // ============================================================
+  function switchProvider(name) {
+    document.querySelectorAll(".provider-tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.provider === name ? "true" : "false"));
+    document.querySelectorAll("[data-provider-panel]").forEach((p) => {
+      p.hidden = p.dataset.providerPanel !== name;
+    });
+    // animate ring + numbers on tab switch
+    requestAnimationFrame(() => {
+      const ring = $(name + "Ring");
+      const v = name === "openai" ? 0.9998 : 0.9994;
+      if (ring) animateStroke(ring, v, 1200);
+      document.querySelectorAll(`[data-provider-panel="${name}"] .num[data-target]`).forEach((n) => {
+        animateNumber(n, parseFloat(n.dataset.target), 800);
+      });
+    });
+  }
+  document.querySelectorAll(".provider-tab").forEach((b) => {
+    b.addEventListener("click", () => switchProvider(b.dataset.provider));
+  });
+  $("providerRefresh")?.addEventListener("click", () => {
+    $("providerUpdated").textContent = "刚刚更新";
+    $("providerUpdated").className = "chip chip--ok";
+    switchProvider(document.querySelector(".provider-tab[aria-selected='true']").dataset.provider);
+    toast({ title: "Provider 状态已刷新", body: "重新拉取 statuspage.io 公开 JSON。", tone: "good" });
+  });
+
+
+  // ============================================================
+  const paletteItems = [
+    { group: "Pages", items: [
+      { id: "go:overview",   title: "概览",         sub: "推荐位 + 总览",       go: "overview" },
+      { id: "go:workbench",  title: "工作台",       sub: "填接口 / 探测",       go: "workbench" },
+      { id: "go:models",     title: "模型",         sub: "榜单 + 圆环",         go: "models" },
+      { id: "go:matrix",     title: "运行矩阵",     sub: "7 项 × N 行",         go: "matrix" },
+      { id: "go:providers",  title: "Provider 状态", sub: "OpenAI / Claude",   go: "providers" },
+      { id: "go:reports",    title: "历史报告",     sub: "时间线",              go: "reports" },
+      { id: "go:settings",   title: "设置",         sub: "FAQ / 快捷键",        go: "settings" }
+    ]},
+    { group: "Actions", items: [
+      { id: "act:detect",   title: "探测模型",   sub: "POST /api/detect",     act: () => { setRoute("workbench"); setTimeout(() => $("btnDetect").click(), 50); } },
+      { id: "act:run",      title: "开始检测",   sub: "POST /api/run",        act: () => { setRoute("workbench"); setTimeout(() => $("btnRun").click(), 50); } },
+      { id: "act:dryrun",   title: "Dry-run 测算", sub: "不消耗真实配额",      act: () => { setRoute("workbench"); $("dryRun").checked = true; } },
+      { id: "act:export",   title: "导出报告",   sub: "JSON / Markdown",      act: () => toast({ title: "已导出 report.md", body: "写入 .relay-check/", tone: "good" }) },
+      { id: "act:open-gpt", title: "查看证据 gpt-4.1 · streaming", sub: "打开 drawer", act: () => { setRoute("matrix"); setTimeout(() => openEvidence("gpt-4.1", "streaming"), 50); } }
+    ]}
+  ];
+
+  function openPalette() {
+    $("palette").classList.add("is-open");
+    $("paletteInput").value = "";
+    renderPalette("");
+    requestAnimationFrame(() => $("paletteInput").focus());
+  }
+  function closePalette() {
+    $("palette").classList.remove("is-open");
+  }
+  function renderPalette(query) {
+    const list = $("paletteList");
+    list.replaceChildren();
+    const q = query.trim().toLowerCase();
+    let firstItem = null;
+    paletteItems.forEach((g) => {
+      const matches = g.items.filter((it) => !q || (it.title + " " + (it.sub || "")).toLowerCase().includes(q));
+      if (!matches.length) return;
+      const group = el("div", { class: "palette-group" });
+      group.append(el("div", { class: "palette-group-label" }, g.group));
+      matches.forEach((it) => {
+        const item = el("div", { class: "palette-item", role: "option", dataset: { id: it.id },
+          on: { click: () => triggerItem(it) }
+        });
+        if (!firstItem) firstItem = item;
+        const titleEl = el("div", {});
+        if (q) {
+          // simple mark
+          const txt = it.title;
+          const idx = txt.toLowerCase().indexOf(q);
+          if (idx >= 0) {
+            titleEl.append(document.createTextNode(txt.slice(0, idx)));
+            titleEl.append(el("mark", {}, txt.slice(idx, idx + q.length)));
+            titleEl.append(document.createTextNode(txt.slice(idx + q.length)));
+          } else titleEl.append(document.createTextNode(txt));
+        } else titleEl.append(document.createTextNode(it.title));
+        item.append(el("span", { class: "ic" }, g.group === "Pages" ? "▣" : "▶"));
+        item.append(titleEl);
+        if (it.sub) item.append(el("span", { class: "right" }, it.sub));
+        group.append(item);
+      });
+      list.append(group);
+    });
+    if (firstItem) firstItem.setAttribute("aria-selected", "true");
+    state._paletteSel = 0;
+  }
+  function triggerItem(it) {
+    if (it.go) setRoute(it.go);
+    if (it.act) it.act();
+    closePalette();
+  }
+  $("cmdTrigger").addEventListener("click", openPalette);
+
+  // ============================================================
+  // 12. Particle network (Hero/Overview)
+  // ============================================================
+  const canvas = $("bgCanvas");
+  const ctx = canvas.getContext("2d");
+  let particles = [];
+  let mouse = { x: -9999, y: -9999, active: false };
+  let rafId = null;
+  let particleEnabled = true;
+  const DPR = Math.min(2, window.devicePixelRatio || 1);
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function sizeCanvas() {
+    canvas.width = innerWidth * DPR;
+    canvas.height = innerHeight * DPR;
+    canvas.style.width = innerWidth + "px";
+    canvas.style.height = innerHeight + "px";
+  }
+  function makeParticles() {
+    if (DPR > 2) { particleEnabled = false; canvas.style.display = "none"; return; }
+    const count = Math.min(110, Math.floor((innerWidth * innerHeight) / 18000));
+    particles = Array.from({ length: count }, () => ({
+      x: Math.random() * innerWidth,
+      y: Math.random() * innerHeight,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: (Math.random() - 0.5) * 0.3,
+      r: 1 + Math.random() * 1.5,
+      c: ["#00d488", "#5eead4", "#a78bfa", "#f0abfc"][Math.floor(Math.random() * 4)]
+    }));
+  }
+  function step() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(DPR, DPR);
+    for (const p of particles) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > innerWidth)  p.vx *= -1;
+      if (p.y < 0 || p.y > innerHeight) p.vy *= -1;
+      ctx.fillStyle = p.c;
+      ctx.globalAlpha = .7;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // mouse lines
+    if (mouse.active) {
+      for (const p of particles) {
+        const dx = p.x - mouse.x, dy = p.y - mouse.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 120) {
+          const alpha = (1 - d / 120) * .35;
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = d < 50 ? "#00d488" : "#a78bfa";
+          ctx.lineWidth = d < 50 ? 1.2 : .6;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(mouse.x, mouse.y);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+    if (particleEnabled) rafId = requestAnimationFrame(step);
+  }
+  function startParticles() {
+    if (!particleEnabled || reduceMotion) return;
+    canvas.classList.remove("is-hidden");
+    if (!rafId) rafId = requestAnimationFrame(step);
+  }
+  function stopParticles() {
+    canvas.classList.add("is-hidden");
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+  sizeCanvas(); makeParticles();
+  window.addEventListener("resize", () => { sizeCanvas(); makeParticles(); });
+  let mouseTm = null;
+  window.addEventListener("mousemove", (e) => {
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true;
+    clearTimeout(mouseTm);
+    mouseTm = setTimeout(() => mouse.active = false, 800);
+  }, { passive: true });
+  window.addEventListener("mouseleave", () => { mouse.active = false; });
+  if (!reduceMotion && state.route === "overview") startParticles();
+
+  // ============================================================
+  // 13. Global keyboard
+  // ============================================================
+  document.addEventListener("keydown", (e) => {
+    // ⌘K / Ctrl+K
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      $("palette").classList.contains("is-open") ? closePalette() : openPalette();
+      return;
+    }
+    if (e.key === "Escape") {
+      if ($("palette").classList.contains("is-open")) { closePalette(); return; }
+      if ($("drawer").classList.contains("is-open"))  { closeDrawer(); return; }
+    }
+    if (e.target.matches("input, textarea, select")) return;
+    if (e.key === "/") { e.preventDefault(); $("modelSearch").focus(); setRoute("models"); return; }
+    if (e.key.toLowerCase() === "r" && !$("btnRun").disabled && !$("palette").classList.contains("is-open")) {
+      e.preventDefault(); setRoute("workbench"); setTimeout(() => $("btnRun").click(), 50);
+    }
+    // g+X jumps
+    if (e.key.toLowerCase() === "g") {
+      const next = (k) => { e.preventDefault(); setRoute(k); };
+      const handler = (e2) => {
+        const map = { o: "overview", w: "workbench", m: "models", x: "matrix", p: "providers", r: "reports", s: "settings" };
+        if (map[e2.key.toLowerCase()]) next(map[e2.key.toLowerCase()]);
+        document.removeEventListener("keydown", handler, true);
+      };
+      document.addEventListener("keydown", handler, { once: true, capture: true });
+    }
+  });
+  $("paletteInput").addEventListener("input", (e) => renderPalette(e.target.value));
+  $("paletteInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const sel = document.querySelector(".palette-item[aria-selected='true']");
+      if (sel) sel.click();
+    }
+  });
+
+  // ============================================================
+  // 14. Topbar buttons
+  // ============================================================
+  $("topRun").addEventListener("click", () => { setRoute("workbench"); setTimeout(() => $("btnRun").click(), 50); });
+  $("topHelp").addEventListener("click", () => { setRoute("settings"); openPalette(); });
+  $("recoDetail").addEventListener("click", () => setRoute("models"));
+  $("recoExport").addEventListener("click", () => toast({ title: "已导出", body: "report.md → .relay-check/", tone: "good" }));
+
+  // ============================================================
+  // 15. Init
+  // ============================================================
+  const initial = (location.hash || "#overview").slice(1);
+  const startRoute = routeLabels[initial] ? initial : "overview";
+  setRoute(startRoute, { silent: true });
+  renderModels();
+  renderMatrix();
+  renderReports();
+  updateMetrics();
+  requestAnimationFrame(animateAll);
+  if (startRoute === "providers") switchProvider("openai");
+</script>
+</body>
+</html>
